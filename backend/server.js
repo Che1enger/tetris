@@ -8,34 +8,72 @@ import http from 'http';
 import { Server } from 'socket.io';
 import User from './models/User.js';
 import Game from './models/Game.js';
+import adminRoutes from './routes/admin.js';
 
 
 dotenv.config();
 
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = [
+    'https://frontend-iota-orpin.vercel.app',
+    'http://localhost:5173',
+    'https://backend2-hazel.vercel.app'
+];
+
+// Разрешить доступ только для определенного фронтенда
+app.use(cors({
+    origin: function(origin, callback) {
+        // allow requests with no origin (like mobile apps or curl requests)
+        if(!origin) return callback(null, true);
+        if(allowedOrigins.indexOf(origin) === -1){
+            return callback(new Error('The CORS policy for this site does not allow access from the specified Origin.'), false);
+        }
+        return callback(null, true);
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+    preflightContinue: false,
+    optionsSuccessStatus: 204
+}));
+
+// Настройка Socket.IO с CORS
 const io = new Server(server, {
     cors: {
-        origin: ['https://frontend-iota-orpin.vercel.app'], 
+        origin: allowedOrigins,
         methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allowedHeaders: ["Content-Type", "Authorization"],
         credentials: true
     }
 });
 
-
-
-// Разрешить доступ только для определенного фронтенда
-
-app.use(cors({
-    origin: ['https://frontend-iota-orpin.vercel.app'], // Разрешить запросы с вашего фронтенда
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    credentials: true // Включает передачу куки или заголовков
-}));
-
-
 app.use(express.json());
+
+// Middleware для добавления CORS заголовков
+const addCorsHeaders = (req, res, next) => {
+    const origin = req.headers.origin;
+    if (allowedOrigins.includes(origin)) {
+        res.header('Access-Control-Allow-Origin', origin);
+        res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        res.header('Access-Control-Allow-Credentials', 'true');
+        res.header('Access-Control-Max-Age', '86400'); // 24 hours
+        
+        // Handle preflight requests
+        if (req.method === 'OPTIONS') {
+            return res.status(204).end();
+        }
+    }
+    next();
+};
+
+// Применяем middleware для всех маршрутов
+app.use(addCorsHeaders);
+
+// Подключаем админ роуты
+app.use('/api/admin', adminRoutes);
 
 // MongoDB Connection
 mongoose.connect(process.env.MONGODB_URI)
@@ -64,12 +102,6 @@ const authenticateToken = async (req, res, next) => {
 
 // Регистрация
 app.post('/api/register', async (req, res) => {
-    // Добавляем CORS-заголовки вручную
-    res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); // Для работы с куки или авторизацией
-
     try {
         const { username, email, password } = req.body;
         console.log('Registration attempt:', { username, email });
@@ -123,12 +155,6 @@ app.post('/api/register', async (req, res) => {
 
 // Вход
 app.post('/api/login', async (req, res) => {
-    // Добавляем CORS-заголовки вручную
-    res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); // Если фронтенд отправляет куки или авторизацию
-
     try {
         const { username, password } = req.body;
         console.log('Login attempt:', { username });
@@ -161,7 +187,8 @@ app.post('/api/login', async (req, res) => {
             user: {
                 id: user._id,
                 username: user.username,
-                email: user.email
+                email: user.email,
+                isAdmin: user.isAdmin
             }
         });
     } catch (error) {
@@ -175,7 +202,6 @@ app.post('/api/login', async (req, res) => {
 
 
 app.get('/test-cors', (req, res) => {
-    res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app');
     res.json({ message: 'CORS is working!' });
 });
 
@@ -215,15 +241,16 @@ app.post('/api/score/update', authenticateToken, async (req, res) => {
             return res.status(404).json({ message: 'User not found' });
         }
 
-        // Update maxScore only if the new score is higher
+        // Обновляем максимальный счет только если новый счет выше
         if (score > (user.singlePlayerMaxScore || 0)) {
             user.singlePlayerMaxScore = score;
             await user.save();
-            console.log('Score updated successfully');
-            return res.json({ success: true, maxScore: user.singlePlayerMaxScore });
         }
 
-        return res.json({ success: true, maxScore: user.singlePlayerMaxScore });
+        return res.json({ 
+            success: true, 
+            maxScore: user.singlePlayerMaxScore
+        });
     } catch (error) {
         console.error('Error updating score:', error);
         res.status(500).json({ message: 'Server error' });
@@ -284,10 +311,6 @@ app.post('/api/network/win', authenticateToken, async (req, res) => {
 
 // Get user profile
 app.get('/api/profile', authenticateToken, async (req, res) => {
-    res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); //
     try {
         const user = await User.findById(req.user.userId);
         if (!user) {
@@ -374,24 +397,70 @@ app.get('/api/matches/history', authenticateToken, async (req, res) => {
         .sort({ date: -1 }) // Сортировка по дате (сначала новые)
         .limit(10) // Ограничиваем 10 последними играми
         .populate('player1', 'username')
-        .populate('player2', 'username');
+        .populate('player2', 'username')
+        .populate('winner', 'username');
 
         // Форматируем результаты для фронтенда
         const matches = games.map(game => {
             const isPlayer1 = game.player1._id.toString() === req.user.userId;
-            const opponent = isPlayer1 ? game.player2 : game.player1;
-            const result = game.winner.toString() === req.user.userId ? 'WIN' : 'LOSS';
-
-            return {
-                opponentName: opponent.username,
-                result: result
-            };
+            
+            if (game.isMultiplayer) {
+                const opponent = isPlayer1 ? game.player2 : game.player1;
+                const result = game.winner && game.winner._id.toString() === req.user.userId ? 'WIN' : 'LOSS';
+                return {
+                    date: game.date,
+                    opponentName: opponent.username,
+                    result: result,
+                    score: game.score,
+                    isMultiplayer: true
+                };
+            } else {
+                return {
+                    date: game.date,
+                    score: game.score,
+                    isMultiplayer: false
+                };
+            }
         });
 
         res.json({ matches });
     } catch (error) {
         console.error('Error fetching match history:', error);
         res.status(500).json({ message: 'Internal server error' });
+    }
+});
+
+// Создание записи об игре
+app.post('/api/games', authenticateToken, async (req, res) => {
+    try {
+        const { score, isMultiplayer } = req.body;
+        const user = await User.findById(req.user.userId);
+        
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        // Создаем запись об игре
+        const gameRecord = new Game({
+            player1: user._id,
+            score: score,
+            isMultiplayer: isMultiplayer,
+            duration: 0 // Можно добавить отслеживание длительности игры
+        });
+        await gameRecord.save();
+
+        // Обновляем количество сыгранных игр
+        user.gamesPlayed += 1;
+        await user.save();
+
+        res.json({ 
+            success: true, 
+            gameId: gameRecord._id,
+            gamesPlayed: user.gamesPlayed
+        });
+    } catch (error) {
+        console.error('Error creating game record:', error);
+        res.status(500).json({ message: 'Server error' });
     }
 });
 
@@ -403,10 +472,6 @@ const gameStates = new Map();
 
 // WebSocket: обработка обновления состояния игры
 io.on('connection', (socket) => {
-    res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); 
     console.log(`🔗 Игрок подключен: ${socket.id}`);
 
     socket.on('find-opponent', (data) => {
@@ -436,10 +501,6 @@ io.on('connection', (socket) => {
     });
 
     socket.on('opponent-game-state', (data) => {
-        res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); 
         console.log('📥 Данные от клиента:', data);
     
         const game = players.get(data.gameId);
@@ -461,10 +522,6 @@ io.on('connection', (socket) => {
 
     // Обработка окончания игры
     socket.on('game-over', async ({ username, gameId, score }) => {
-        res.header('Access-Control-Allow-Origin', 'https://frontend-iota-orpin.vercel.app'); // Указываем разрешённый домен
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.header('Access-Control-Allow-Credentials', 'true'); 
         try {
             console.log(`🎮 Игрок ${username} закончил игру ${gameId} со счетом ${score}`);
             
@@ -519,7 +576,9 @@ io.on('connection', (socket) => {
                     const gameRecord = new Game({
                         player1: winnerUser._id,
                         player2: loserUser._id,
-                        winner: winnerUser._id
+                        winner: winnerUser._id,
+                        score: winner.score,
+                        isMultiplayer: true
                     });
                     await gameRecord.save();
 
@@ -542,7 +601,8 @@ io.on('connection', (socket) => {
                         winner: winner.username,
                         loser: loser.username,
                         winnerScore: winner.score,
-                        loserScore: loser.score
+                        loserScore: loser.score,
+                        gameOver: true
                     };
 
                     // Используем socket.id вместо playerSockets
@@ -553,7 +613,8 @@ io.on('connection', (socket) => {
                         winner: winner.username,
                         winnerSocket: winner.socketId,
                         loser: loser.username,
-                        loserSocket: loser.socketId
+                        loserSocket: loser.socketId,
+                        gameOverData
                     });
 
                     // Очищаем данные игры

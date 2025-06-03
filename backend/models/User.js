@@ -21,6 +21,10 @@ const UserSchema = new mongoose.Schema({
         required: true,
         minlength: 6
     },
+    isAdmin: {
+        type: Boolean,
+        default: false
+    },
     singlePlayerMaxScore: {
         type: Number,
         default: 0
@@ -44,6 +48,14 @@ const UserSchema = new mongoose.Schema({
     createdAt: {
         type: Date,
         default: Date.now
+    },
+    blocked: {
+        type: Boolean,
+        default: false
+    },
+    averageGameDuration: {
+        type: Number,
+        default: 0
     }
 });
 

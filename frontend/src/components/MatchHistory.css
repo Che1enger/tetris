@@ -88,6 +88,11 @@
     color: white;
 }
 
+.match-result.single {
+    background: rgba(33, 150, 243, 0.8);
+    color: white;
+}
+
 .no-matches {
     color: #888;
     text-align: center;

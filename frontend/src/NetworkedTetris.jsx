@@ -5,9 +5,7 @@ import TetrisGame from "./TetrisGame";
 import "./network.css";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-
-const API_URL = "https://backend2-hazel.vercel.app";
-const SOCKET_URL = "https://backend2-hazel.vercel.app";
+import { API_URL, SOCKET_URL } from './config';
 
 const NetworkedTetris = () => {
     const { t } = useTranslation();
@@ -28,6 +26,9 @@ const NetworkedTetris = () => {
     const socketRef = useRef(null);
     const localGameRef = useRef(null);
     const opponentGameRef = useRef(null);
+
+    const lastUpdateTime = useRef(0);
+    const UPDATE_INTERVAL = 50; // Минимальный интервал между обновлениями (в миллисекундах)
 
     const handleNewGame = () => {
         setGameOver(false);
@@ -166,9 +167,21 @@ const NetworkedTetris = () => {
                 setGameStatus("searching");
             });
 
+            socket.on("game-over", data => {
+                console.log("🏁 Получены данные об окончании игры:", data);
+                if (data.gameOver) {
+                    setGameOver(true);
+                    setWinner(data.winner);
+                    setWinnerScore(data.winnerScore);
+                    setShowWinnerModal(true);
+                    setGameStatus("finished");
+                }
+            });
+
             return () => {
                 socket.off("opponent-found");
                 socket.off("waiting-for-opponent");
+                socket.off("game-over");
             };
         }
     }, []);
@@ -180,6 +193,11 @@ const NetworkedTetris = () => {
     }, [gameOver, winner]);
 
     const handleGameStateUpdate = gameState => {
+        const currentTime = Date.now();
+        if (currentTime - lastUpdateTime.current < UPDATE_INTERVAL) {
+            return; // Пропускаем обновление, если прошло слишком мало времени
+        }
+
         const currentState = {
             gameState: gameState.gameState,
             player: {
@@ -192,67 +210,29 @@ const NetworkedTetris = () => {
 
         if (isStateChanged(lastSentState.current, currentState)) {
             lastSentState.current = currentState;
-            console.log("📤 Отправляем обновленное состояние:", currentState);
-            socketRef.current.emit("opponent-game-state", {
-                username: user.username,
-                gameId,
-                ...currentState
-            });
+            lastUpdateTime.current = currentTime;
+            
+            if (socketRef.current) {
+                socketRef.current.emit("opponent-game-state", {
+                    username: user.username,
+                    gameId,
+                    ...currentState
+                });
+            }
         }
     };
 
-    const handleGameOver = score => {
-        console.log("🎮 Игра окончена");
-        if (localGameRef.current) {
-            console.log("👋 Останавливаем игру");
-            localGameRef.current.stopGame();
-        }
-
-        if (socketRef.current) {
-            console.log("📣 Отправляем сообщение о завершении игры:", {
-                username: user.username,
-                gameId,
-                score: localScore
-            });
+    const handleGameOver = useCallback((score) => {
+        console.log("🎮 Локальная игра закончена, отправляем результат на сервер");
+        if (socketRef.current && gameId) {
             socketRef.current.emit("game-over", {
                 username: user.username,
-                gameId,
-                score: localScore
+                gameId: gameId,
+                score: score
             });
+            setGameStatus("waiting");
         }
-
-        setGameStatus("waiting");
-    };
-
-    useEffect(() => {
-        const socket = socketRef.current;
-
-        if (socket) {
-            socket.on("game-over", data => {
-                console.log("📣 Получено сообщение о завершении игры:", data);
-                if (localGameRef.current) {
-                    console.log("👋 Останавливаем игру");
-                    localGameRef.current.stopGame();
-                }
-
-                if (opponentGameRef.current) {
-                    console.log("👋 Останавливаем игру противника");
-                    opponentGameRef.current.stopGame();
-                }
-
-                setGameOver(true);
-                setWinner(data.winner);
-                setWinnerScore(data.winnerScore);
-                setGameStatus("finished");
-                setShowWinnerModal(true);
-                socket.disconnect();
-            });
-
-            return () => {
-                socket.off("game-over");
-            };
-        }
-    }, []);
+    }, [user.username, gameId]);
 
     const handleLocalScoreUpdate = score => {
         setLocalScore(score);

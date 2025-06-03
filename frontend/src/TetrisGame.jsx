@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from './AuthContext';
 import { useTranslation } from 'react-i18next';
+import { API_URL } from './config';
 import './TetrisGame.css';
 
 const TetrisGame = forwardRef(({ isLocalPlayer = true, networkMode = false, onGameStateUpdate, onScoreUpdate, onGameOver, initialScore = 0 }, ref) => {
@@ -56,6 +57,51 @@ const TetrisGame = forwardRef(({ isLocalPlayer = true, networkMode = false, onGa
         depth: 12,
         sides: 4
     }).current;
+
+    const saveScore = useCallback(async (username, score) => {
+        const leaderboard = JSON.parse(localStorage.getItem('leaderboard')) || [];
+        const userIndex = leaderboard.findIndex(entry => entry.username === username);
+        
+        if (userIndex !== -1) {
+            if (leaderboard[userIndex].maxScore < score) {
+                leaderboard[userIndex].maxScore = score;
+            }
+        } else {
+            leaderboard.push({ username, maxScore: score });
+        }
+        
+        leaderboard.sort((a, b) => b.maxScore - a.maxScore);
+        localStorage.setItem('leaderboard', JSON.stringify(leaderboard));
+        
+        try {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                console.error('No authentication token found');
+                return;
+            }
+
+            const response = await fetch(`${API_URL}/api/score/update`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                    'Accept': 'application/json'
+                },
+                credentials: 'include',
+                body: JSON.stringify({ score })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const data = await response.json();
+            console.log('Score updated successfully:', data);
+        } catch (error) {
+            console.error('Error saving score to server:', error);
+            // Continue game flow even if score save fails
+        }
+    }, [API_URL]);
 
     const createArena = useCallback((width, height) => {
         const arena = [];
@@ -271,7 +317,20 @@ const TetrisGame = forwardRef(({ isLocalPlayer = true, networkMode = false, onGa
             }
             rotateParallelepiped(dir);
         }
-    }, [collide]);
+
+        // Send state update after movement
+        if (networkMode && onGameStateUpdate && isLocalPlayer) {
+            onGameStateUpdate({
+                gameState: arenasRef.current[player.pos.side],
+                player: {
+                    pos: player.pos,
+                    matrix: player.matrix,
+                    color: player.color
+                },
+                score: score
+            });
+        }
+    }, [collide, networkMode, onGameStateUpdate, isLocalPlayer, score]);
 
     const rotateParallelepiped = useCallback((dir) => {
       const rotationAngle = Math.PI / 2;
@@ -282,7 +341,7 @@ const TetrisGame = forwardRef(({ isLocalPlayer = true, networkMode = false, onGa
       updateCameraPosition();
   }, []);
 
-  const playerReset = useCallback(() => {
+  const playerReset = useCallback((nextPiece = null) => {
     const player = playerRef.current;
     const pieces = 'ILJOTSZ';
     if (nextPiece) {
@@ -303,46 +362,13 @@ const TetrisGame = forwardRef(({ isLocalPlayer = true, networkMode = false, onGa
             if (onGameOver) {
                 onGameOver(score);
             }
+            // Save score only when game is over
+            if (user?.username) {
+                saveScore(user.username, score);
+            }
         }
     }
-}, [createPiece, collide, isGameOver, onGameOver, score, nextPiece]);
-
-const saveScore = useCallback(async (username, score) => {
-    const leaderboard = JSON.parse(localStorage.getItem('leaderboard')) || [];
-    const userIndex = leaderboard.findIndex(entry => entry.username === username);
-    
-    if (userIndex !== -1) {
-        if (leaderboard[userIndex].maxScore < score) {
-            leaderboard[userIndex].maxScore = score;
-        }
-    } else {
-        leaderboard.push({ username, maxScore: score });
-    }
-    
-    leaderboard.sort((a, b) => b.maxScore - a.maxScore);
-    localStorage.setItem('leaderboard', JSON.stringify(leaderboard));
-    try {
-        const token = localStorage.getItem('token');
-        const response = await fetch('https://backend2-hazel.vercel.app/api/score/update', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({ score })
-        });
-        
-        if (!response.ok) {
-            console.error('Failed to update score on server');
-            return;
-        }
-
-        const data = await response.json();
-        console.log('Score updated successfully:', data);
-    } catch (error) {
-        console.error('Error saving score to server:', error);
-    }
-}, []);
+}, [createPiece, collide, isGameOver, onGameOver, score, saveScore, user]);
 
 const arenaSweep = useCallback(() => {
     console.log('[DEBUG] Starting arenaSweep');
@@ -397,9 +423,7 @@ const arenaSweep = useCallback(() => {
 
         requestAnimationFrame(() => {
             setScore(newScore);
-            if (user?.username) {
-                saveScore(user.username, newScore);
-            }
+            // Remove score saving from here
             if (networkMode && onGameStateUpdate) {
                 onGameStateUpdate({
                     gameState: arenasRef.current[player.pos.side],
@@ -412,7 +436,7 @@ const arenaSweep = useCallback(() => {
     } else {
         player.clearing = false;
     }
-}, [isGameOver, user, saveScore, networkMode, onGameStateUpdate]);
+}, [isGameOver, networkMode, onGameStateUpdate]);
 
 
 const merge = useCallback((arena, player) => {
@@ -460,10 +484,37 @@ const merge = useCallback((arena, player) => {
         player.pos.y--;
         merge(arenasRef.current[player.pos.side], player);
         playerReset();
-
     }
+
+    // Send state update after drop
+    if (networkMode && onGameStateUpdate && isLocalPlayer) {
+        onGameStateUpdate({
+            gameState: arenasRef.current[player.pos.side],
+            player: {
+                pos: player.pos,
+                matrix: player.matrix,
+                color: player.color
+            },
+            score: score
+        });
+    }
+
     dropCounterRef.current = 0;
-}, [collide, merge, playerReset, arenaSweep]);
+}, [collide, merge, playerReset, networkMode, onGameStateUpdate, isLocalPlayer, score]);
+
+    const rotate = useCallback((matrix, dir) => {
+        for (let y = 0; y < matrix.length; ++y) {
+            for (let x = 0; x < y; ++x) {
+                [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            }
+        }
+
+        if (dir > 0) {
+            matrix.forEach(row => row.reverse());
+        } else {
+            matrix.reverse();
+        }
+    }, []);
 
     const playerRotate = useCallback((dir) => {
         const player = playerRef.current;
@@ -482,27 +533,20 @@ const merge = useCallback((arena, player) => {
                 return;
             }
         }
-    }, [collide]);
 
-    const rotate = useCallback((matrix, dir) => {
-        for (let y = 0; y < matrix.length; ++y) {
-            for (let x = 0; x < y; ++x) {
-                [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
-            }
+        // Send state update after rotation
+        if (networkMode && onGameStateUpdate && isLocalPlayer) {
+            onGameStateUpdate({
+                gameState: arenasRef.current[player.pos.side],
+                player: {
+                    pos: player.pos,
+                    matrix: player.matrix,
+                    color: player.color
+                },
+                score: score
+            });
         }
-
-        if (dir > 0) {
-            matrix.forEach(row => row.reverse());
-        } else {
-            matrix.reverse();
-        }
-    }, []);
-
-    
-
-     
-
-    
+    }, [collide, rotate, networkMode, onGameStateUpdate, isLocalPlayer, score]);
 
     const instantDrop = useCallback(() => {
     const player = playerRef.current;
@@ -567,12 +611,9 @@ const merge = useCallback((arena, player) => {
         if (player && Math.abs(player.score - score) >= 100) {
             requestAnimationFrame(() => {
                 setScore(player.score);
-                if (user && user.username) {
-                    saveScore(user.username, player.score);
-                }
             });
         }
-    }, [user, saveScore, score]);
+    }, [score]);
 
     useEffect(() => {
         if (score !== 0 && onScoreUpdate) {
@@ -601,11 +642,24 @@ const merge = useCallback((arena, player) => {
                 if (playerRef.current && arenasRef.current) {
                     drawMatrix(arenasRef.current[playerRef.current.pos.side], { x: 0, y: 0 }, 0x808080);
                     drawMatrix(playerRef.current.matrix, playerRef.current.pos, playerRef.current.color);
+
+                    // Send state update on every frame if in network mode
+                    if (networkMode && onGameStateUpdate && isLocalPlayer && !isGameOver) {
+                        onGameStateUpdate({
+                            gameState: arenasRef.current[playerRef.current.pos.side],
+                            player: {
+                                pos: playerRef.current.pos,
+                                matrix: playerRef.current.matrix,
+                                color: playerRef.current.color
+                            },
+                            score: score
+                        });
+                    }
                 }
                 updateCameraPosition();
                 rendererRef.current.render(sceneRef.current, cameraRef.current);
             }
-        }, [playerDrop, clearCurrentBlocks, drawMatrix, updateCameraPosition]);
+        }, [playerDrop, clearCurrentBlocks, drawMatrix, updateCameraPosition, networkMode, onGameStateUpdate, isLocalPlayer, isGameOver, score]);
         const handleKeyDown = (event) => {
             if (!isLocalPlayer) return;
             
@@ -796,25 +850,42 @@ const merge = useCallback((arena, player) => {
 
             setShowGameOverModal(true);
             if (score > 0) {
-                await saveScore(user.username, score);
-            }
-            try {
-                const token = localStorage.getItem('token');
-                const response = await fetch('https://backend2-hazel.vercel.app/api/games/increment', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
+                try {
+                    // Сначала обновляем максимальный счет
+                    const token = localStorage.getItem('token');
+                    if (!token) {
+                        console.error('No authentication token found');
+                        return;
                     }
-                });
 
-                if (!response.ok) {
-                    console.error('Failed to increment games count');
+                    await saveScore(user.username, score);
+
+                    // Создаем запись об игре
+                    const response = await fetch(`${API_URL}/api/games`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`,
+                            'Accept': 'application/json'
+                        },
+                        credentials: 'include',
+                        body: JSON.stringify({
+                            score: score,
+                            isMultiplayer: false
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    console.log('Game record created:', data);
+                } catch (error) {
+                    console.error('Error saving game record:', error);
                 }
-            } catch (error) {
-                console.error('Error incrementing games count:', error);
             }
-        }, [user, score, saveScore]);
+        }, [user, score, saveScore, API_URL]);
 
         useEffect(() => {
             if (!rendererRef.current || !sceneRef.current || !cameraRef.current || isGameOver) {
@@ -889,6 +960,8 @@ const merge = useCallback((arena, player) => {
                 }
     
                 const opponentSide = newState.player.pos.side;
+                
+                // Обновляем только текущую сторону и позицию игрока
                 arenasRef.current[opponentSide] = newState.gameState.map(row => [...row]);
                 playerRef.current = {
                     pos: { ...newState.player.pos },
@@ -896,28 +969,101 @@ const merge = useCallback((arena, player) => {
                     color: newState.player.color,
                     score: newState.score || 0
                 };
+
                 if (newState.score !== undefined && newState.score !== score) {
                     setScore(newState.score);
                     if (onScoreUpdate) {
                         onScoreUpdate(newState.score);
                     }
                 }
-                clearCurrentBlocks();
-                for (let side = 0; side < GAME_CONFIG.sides; side++) {
-                    if (arenasRef.current[side]) {
-                        drawMatrix(arenasRef.current[side], { x: 0, y: 0 }, 0x808080);
+
+                // Немедленно перерисовываем игровое поле
+                if (rendererRef.current && sceneRef.current && cameraRef.current) {
+                    rendererRef.current.clear();
+                    clearCurrentBlocks();
+                    
+                    // Отрисовываем все стороны
+                    for (let side = 0; side < GAME_CONFIG.sides; side++) {
+                        if (arenasRef.current[side]) {
+                            drawMatrix(arenasRef.current[side], { x: 0, y: 0 }, 0x808080);
+                        }
                     }
+                    
+                    // Отрисовываем текущий блок противника
+                    drawMatrix(
+                        playerRef.current.matrix,
+                        playerRef.current.pos,
+                        playerRef.current.color
+                    );
+                    
+                    rendererRef.current.render(sceneRef.current, cameraRef.current);
                 }
-                drawMatrix(
-                    playerRef.current.matrix,
-                    playerRef.current.pos,
-                    playerRef.current.color
-                );
-                rendererRef.current.render(sceneRef.current, cameraRef.current);
-                console.log('🎮 Сторона противника:', opponentSide);
-                console.log('🎨 Обновление арены:', arenasRef.current);
-                console.log('🎯 Фигура противника:', playerRef.current);
             };
+
+            useEffect(() => {
+                if (!rendererRef.current || !sceneRef.current || !cameraRef.current || isGameOver) {
+                    if (requestAnimationFrameId.current) {
+                        cancelAnimationFrame(requestAnimationFrameId.current);
+                        requestAnimationFrameId.current = null;
+                    }
+                    return;
+                }
+            
+                const gameLoop = () => {
+                    if (isGameOver) {
+                        if (requestAnimationFrameId.current) {
+                            cancelAnimationFrame(requestAnimationFrameId.current);
+                            requestAnimationFrameId.current = null;
+                        }
+                        return;
+                    }
+            
+                    const currentTime = Date.now();
+                    const deltaTime = currentTime - lastTimeRef.current;
+                    lastTimeRef.current = currentTime;
+            
+                    if (isLocalPlayer) {
+                        if (arenasRef.current[playerRef.current.pos.side][0].some(cell => cell !== 0)) {
+                            if (networkMode) {
+                                if (onGameOver) {
+                                    onGameOver(score);
+                                }
+                            } else {
+                                handleGameOver();
+                            }
+                            stopGame();
+                            return;
+                        }
+            
+                        dropCounterRef.current += deltaTime;
+                        if (dropCounterRef.current > dropIntervalRef.current) {
+                            playerDrop();
+                        }
+                    }
+            
+                    rendererRef.current.clear();
+                    clearCurrentBlocks();
+            
+                    if (arenasRef.current && playerRef.current) {
+                        drawMatrix(arenasRef.current[playerRef.current.pos.side], { x: 0, y: 0 }, 0x808080);
+                        drawMatrix(playerRef.current.matrix, playerRef.current.pos, playerRef.current.color);
+                    }
+            
+                    updateCameraPosition();
+                    rendererRef.current.render(sceneRef.current, cameraRef.current);
+                    requestAnimationFrameId.current = requestAnimationFrame(gameLoop);
+                };
+            
+                gameLoop();
+            
+                return () => {
+                    if (requestAnimationFrameId.current) {
+                        cancelAnimationFrame(requestAnimationFrameId.current);
+                        requestAnimationFrameId.current = null;
+                    }
+                };
+            }, [isLocalPlayer, networkMode, drawMatrix, updateCameraPosition, clearCurrentBlocks, 
+                playerDrop, isGameOver, handleGameOver, onGameOver, score]);
 
             useEffect(() => {
                 if (!isLocalPlayer && initialScore !== undefined) {

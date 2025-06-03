@@ -1,7 +1,20 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import axios from 'axios';
+import { API_URL } from './config';
 
-const API_URL =  process.env.NODE_ENV === 'production' ? 'https://backend2-hazel.vercel.app' : 'http://localhost:5000' ;
+// Добавляем axios interceptor для автоматического добавления токена
+axios.interceptors.request.use(
+    (config) => {
+        const token = localStorage.getItem('token');
+        if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+    },
+    (error) => {
+        return Promise.reject(error);
+    }
+);
 
 export const AuthContext = createContext(null);
 

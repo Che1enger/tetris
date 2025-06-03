@@ -9,6 +9,12 @@ import TetrisGame from './TetrisGame';
 import ProtectedRoute from './ProtectedRoute';
 import NetworkedTetris from './NetworkedTetris';
 import ProfilePage from './pages/ProfilePage';
+import Leaderboard from './components/Leaderboard';
+import Profile from './components/Profile';
+
+import AdminLogin from './components/AdminLogin';
+import AdminDashboard from './components/AdminDashboard';
+import UserDetails from './components/UserDetails';
 
 const App = () => {
     return (
@@ -48,6 +54,10 @@ const App = () => {
                             </ProtectedRoute>
                         } 
                     />
+                    <Route path="/leaderboard" element={<Leaderboard />} />
+                    <Route path="/admin" element={<AdminLogin />} />
+                    <Route path="/admin/dashboard" element={<AdminDashboard />} />
+                    <Route path="/admin/users/:userId" element={<UserDetails />} />
                 </Routes>
             </Router>
         </AuthProvider>

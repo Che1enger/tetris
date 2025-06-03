@@ -8,17 +8,27 @@ const gameSchema = new mongoose.Schema({
     },
     player2: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        required: true
+        ref: 'User'
     },
     winner: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
+        ref: 'User'
+    },
+    score: {
+        type: Number,
         required: true
+    },
+    duration: {
+        type: Number,
+        default: 0
     },
     date: {
         type: Date,
         default: Date.now
+    },
+    isMultiplayer: {
+        type: Boolean,
+        default: false
     }
 });
 

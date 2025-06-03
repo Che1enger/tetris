@@ -71,6 +71,7 @@
     "title": "Match History",
     "win": "W",
     "loss": "L",
-    "noMatches": "No matches played yet"
+    "noMatches": "No matches played yet",
+    "singlePlayer": "Single Player"
   }
 }

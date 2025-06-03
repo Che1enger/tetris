@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import "./Leaderboard.css";
-
-const API_URL = "https://backend2-hazel.vercel.app";
+import axios from 'axios';
+import { API_URL } from '../config';
 
 const Leaderboard = () => {
     const [activeTab, setActiveTab] = useState("single");
@@ -16,20 +16,16 @@ const Leaderboard = () => {
 
     const fetchLeaderboardData = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const headers = {
-                "Authorization": `Bearer ${token}`
-            };
+            const [singleResponse, networkResponse] = await Promise.all([
+                axios.get(`${API_URL}/api/leaderboard/single`),
+                axios.get(`${API_URL}/api/leaderboard/network`)
+            ]);
 
-            const singleResponse = await fetch(`${API_URL}/api/leaderboard/single`, { headers });
-            const singleData = await singleResponse.json();
-            console.log("Single Leaderboard Raw Response:", singleData);
-            setSinglePlayerLeaderboard(singleData.data || []);
+            console.log("Single Leaderboard Raw Response:", singleResponse.data);
+            setSinglePlayerLeaderboard(singleResponse.data.data || []);
 
-            const networkResponse = await fetch(`${API_URL}/api/leaderboard/network`, { headers });
-            const networkData = await networkResponse.json();
-            console.log("Network Leaderboard Raw Response:", networkData);
-            setNetworkLeaderboard(networkData.data || []);
+            console.log("Network Leaderboard Raw Response:", networkResponse.data);
+            setNetworkLeaderboard(networkResponse.data.data || []);
         } catch (error) {
             console.error("Error fetching leaderboard data:", error);
         }

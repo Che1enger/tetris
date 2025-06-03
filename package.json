@@ -1,5 +1,12 @@
 {
   "dependencies": {
     "mongoose": "^8.9.0"
+  },
+  "name": "fullstack-app",
+  "scripts": {
+    "start": "concurrently \"cd frontend/src && npm run dev\" \"cd backend && node server.js\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
   }
 }
