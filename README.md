@@ -25,6 +25,8 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 
 Корневой `vercel.json` собирает сайт и сервер одним проектом на одном адресе: `/api` и `/socket.io` обслуживает сервис `backend`, остальное — `frontend`. Root Directory проекта — корень репозитория. В настройках проекта нужны `MONGODB_URI` и `JWT_SECRET`.
 
+Настройки сервера проверяет `/api/health`: он отвечает `{"ok":true}` или называет причину, например `MONGODB_URI_MISSING`.
+
 Отдельные проекты с Root Directory `frontend` и `backend` этот файл не читают и работают по своим `vercel.json`.
 
 Мобильному приложению нужен полный адрес сервера: соберите его с `VITE_API_URL=https://адрес-проекта`.

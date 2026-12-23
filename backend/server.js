@@ -1,5 +1,4 @@
 import express from 'express';
-import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import cors from 'cors';
@@ -10,7 +9,7 @@ import User from './models/User.js';
 import Game from './models/Game.js';
 import adminRoutes from './routes/admin.js';
 import { attachRealtime } from './realtime.js';
-
+import { connectDatabase, findProblem } from './database.js';
 
 dotenv.config();
 
@@ -52,13 +51,25 @@ const io = new Server(server, {
 
 app.use(express.json());
 
+// Проверка настроек: открыть в браузере, чтобы увидеть, чего не хватает серверу
+app.get('/api/health', async (req, res) => {
+    const problem = await findProblem();
+    res.set('Cache-Control', 'no-store').status(problem ? 503 : 200).json(problem ? { ok: false, problem } : { ok: true });
+});
+
+// Без базы или ключа отвечаем сразу, иначе регистрация создаст аккаунт и всё равно вернёт ошибку
+app.use('/api', async (req, res, next) => {
+    const problem = await findProblem();
+    if (problem) return res.status(503).json({ message: 'SERVER_ERROR', code: 'errors.serverError', problem });
+    next();
+});
+
 // Подключаем админ роуты
 app.use('/api/admin', adminRoutes);
 
-// MongoDB Connection
-mongoose.connect(process.env.MONGODB_URI)
-    .then(() => console.log('MongoDB connected'))
-    .catch(err => console.error('MongoDB connection error:', err));
+findProblem().then(problem => problem && console.error('Сервер не готов:', problem));
+
+
 // Authenticate token middleware
 const authenticateToken = async (req, res, next) => {
     const authHeader = req.header('Authorization');
@@ -437,6 +448,7 @@ app.post('/api/games', authenticateToken, async (req, res) => {
 attachRealtime(io, {
     async authenticate(token) {
         const { id } = jwt.verify(token, process.env.JWT_SECRET);
+        await connectDatabase();
         const user = await User.findById(id).select('username');
         return user && { id: String(user._id), username: user.username };
     },
