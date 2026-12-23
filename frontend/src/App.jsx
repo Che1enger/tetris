@@ -1,67 +1,49 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { AuthProvider } from './AuthContext';
-import './App.css';
-import './i18n'; 
-import LoginRegistrationPage from './Form';
-import MainMenu from './Menu';
-import TetrisGame from './TetrisGame';
-import ProtectedRoute from './ProtectedRoute';
-import NetworkedTetris from './NetworkedTetris';
-import ProfilePage from './pages/ProfilePage';
-import Leaderboard from './components/Leaderboard';
-import Profile from './components/Profile';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider, useAuth } from './lib/auth';
+import Menu from './screens/Menu';
 
-import AdminLogin from './components/AdminLogin';
-import AdminDashboard from './components/AdminDashboard';
-import UserDetails from './components/UserDetails';
+// Меню открывается сразу, остальное подгружается отдельными файлами.
+const SoloGame = lazy(() => import('./screens/SoloGame'));
+const OnlineGame = lazy(() => import('./screens/OnlineGame'));
+const Login = lazy(() => import('./screens/Login'));
+const Profile = lazy(() => import('./screens/Profile'));
+const Leaderboard = lazy(() => import('./screens/Leaderboard'));
+const AdminLogin = lazy(() => import('./admin/AdminLogin'));
+const AdminDashboard = lazy(() => import('./admin/AdminDashboard'));
+const UserDetails = lazy(() => import('./admin/UserDetails'));
 
-const App = () => {
-    return (
-        <AuthProvider>
-            <Router>
-                <Routes>
-                    <Route path="/" element={<LoginRegistrationPage />} />
-                    <Route 
-                        path="/menu" 
-                        element={
-                            <ProtectedRoute>
-                                <MainMenu />
-                            </ProtectedRoute>
-                        } 
-                    />
-                    <Route 
-                        path="/profile" 
-                        element={
-                            <ProtectedRoute>
-                                <ProfilePage />
-                            </ProtectedRoute>
-                        } 
-                    />
-                    <Route 
-                        path="/game/single" 
-                        element={
-                            <ProtectedRoute>
-                                <TetrisGame/>
-                            </ProtectedRoute>
-                        } 
-                    />
-                    <Route 
-                        path="/game/network" 
-                        element={
-                            <ProtectedRoute>
-                                <NetworkedTetris/>
-                            </ProtectedRoute>
-                        } 
-                    />
-                    <Route path="/leaderboard" element={<Leaderboard />} />
-                    <Route path="/admin" element={<AdminLogin />} />
-                    <Route path="/admin/dashboard" element={<AdminDashboard />} />
-                    <Route path="/admin/users/:userId" element={<UserDetails />} />
-                </Routes>
-            </Router>
-        </AuthProvider>
-    );
+const SignedIn = ({ children }) => {
+    const { user } = useAuth();
+    const { pathname } = useLocation();
+    return user ? children : <Navigate to={`/login?next=${pathname}`} replace />;
 };
+
+const App = () => (
+    <AuthProvider>
+        <div className="sky" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+        </div>
+        <BrowserRouter>
+            <Suspense fallback={null}>
+                <Routes>
+                    <Route path="/" element={<Menu />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/game/single" element={<SoloGame />} />
+                    <Route path="/game/network" element={<SignedIn><OnlineGame /></SignedIn>} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/leaderboard" element={<Leaderboard />} />
+                    <Route path="/admin" element={<div className="admin"><AdminLogin /></div>} />
+                    <Route path="/admin/dashboard" element={<div className="admin"><AdminDashboard /></div>} />
+                    <Route path="/admin/users/:userId" element={<div className="admin"><UserDetails /></div>} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+            </Suspense>
+        </BrowserRouter>
+    </AuthProvider>
+);
 
 export default App;

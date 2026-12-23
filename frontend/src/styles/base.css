@@ -1,0 +1,117 @@
+:root {
+    --ink: #1d2047;
+    --ink-deep: #14163a;
+    --text: #ffffff;
+    --glaze: #ffc53d;
+    --glaze-edge: #c98a10;
+    --veil: rgba(20, 22, 58, 0.5);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    font-family: 'Rubik Variable', system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--text);
+    background: #2a2358;
+    -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+    margin: 0;
+    padding: 0;
+}
+
+ul,
+ol {
+    list-style: none;
+}
+
+button,
+input {
+    font: inherit;
+    color: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+/* Небо: утро, день, закат, ночь — по одному на каждую грань башни. */
+.sky,
+.sky i {
+    position: fixed;
+    inset: 0;
+}
+
+.sky {
+    z-index: -1;
+}
+
+.sky i {
+    opacity: 0;
+    transition: opacity 0.45s ease-out;
+}
+
+.sky i:nth-child(1) {
+    background: linear-gradient(#4b3f83, #a8597f 62%, #e89a86);
+}
+
+.sky i:nth-child(2) {
+    background: linear-gradient(#1d5a94, #2f86ad 58%, #7cc4bf);
+}
+
+.sky i:nth-child(3) {
+    background: linear-gradient(#5b2559, #b5483f 60%, #f19a45);
+}
+
+.sky i:nth-child(4) {
+    background: linear-gradient(#2b3785, #3d4aa0 60%, #7076bf);
+}
+
+[data-side='0'] .sky i:nth-child(1),
+[data-side='1'] .sky i:nth-child(2),
+[data-side='2'] .sky i:nth-child(3),
+[data-side='3'] .sky i:nth-child(4) {
+    opacity: 1;
+}
+
+.admin {
+    height: 100%;
+    overflow-y: auto;
+    background: #1a1a1a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
