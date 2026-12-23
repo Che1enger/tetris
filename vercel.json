@@ -9,7 +9,6 @@
     "frontend": {
       "root": "frontend",
       "framework": "vite",
-      "buildCommand": "VITE_API_URL= VITE_SOCKET_URL= vite build",
       "rewrites": [
         {
           "source": "/(.*)",

@@ -16,9 +16,7 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 const allowedOrigins = [
-    'https://frontend-iota-orpin.vercel.app',
     'http://localhost:5173',
-    'https://backend2-hazel.vercel.app',
     // Приложение на Capacitor открывает страницы с этих адресов
     'capacitor://localhost', // iOS
     'https://localhost', // Android
