@@ -23,7 +23,7 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 
 ## Выкладка на Vercel
 
-Корневой `vercel.json` собирает сайт и сервер одним проектом на одном адресе: `/api` и `/socket.io` обслуживает сервис `backend`, остальное — `frontend`. Root Directory проекта — корень репозитория. В настройках проекта нужны `MONGODB_URI` и `JWT_SECRET`.
+Корневой `vercel.json` собирает сайт и сервер одним проектом на одном адресе: `/api` и `/socket.io` обслуживает сервис `backend`, остальное — `frontend`. Root Directory проекта — корень репозитория. В настройках проекта нужны `MONGODB_URI` и `JWT_SECRET`. Версия Node закреплена в `backend/package.json`: на Node 25 и новее сервер не запускается из-за зависимости `jsonwebtoken`.
 
 Настройки сервера проверяет `/api/health`: он отвечает `{"ok":true}` или называет причину, например `MONGODB_URI_MISSING`.
 
