@@ -145,3 +145,44 @@ test('случайные партии не ломают поле', () => {
         assert.equal(e.over, true);
     }
 });
+
+test('заполнение ряда: только нижний ряд текущей грани, затем следующий', () => {
+    const events = [];
+    const e = make(O, events);
+    e.grid[cellIndex(0, 3, HEIGHT - 1)] = T;
+    assert.equal(e.fillRow(), true);
+    assert.equal(e.grid[cellIndex(0, 3, HEIGHT - 1)], T, 'старый блок остаётся');
+    assert.equal(events.find(event => event.name === 'fill').placed.length, WIDTH - 1);
+    assert.deepEqual([0, 1, 2, 3].map(side => e.isRowFull(side, HEIGHT - 1)), [true, false, false, false]);
+    e.fillRow();
+    assert.equal(e.isRowFull(0, HEIGHT - 2), true);
+    assert.equal(e.score, 0);
+    assert.equal(e.assisted, true);
+});
+
+test('ряд, заполненный на четвёртой грани, замыкает кольцо', () => {
+    const e = make(O);
+    fillRow(e, HEIGHT - 1, [1, 2, 3]);
+    e.grid[cellIndex(2, 5, HEIGHT - 2)] = T;
+    e.fillRow();
+    assert.deepEqual([e.score, e.rings, e.over], [100, 1, false]);
+    assert.equal(e.grid.filter(Boolean).length, 1);
+    assert.equal(e.grid[cellIndex(2, 5, HEIGHT - 1)], T, 'блок над кольцом опустился');
+});
+
+test('заполнение ряда приподнимает мешающую фигуру', () => {
+    const e = make(O);
+    e.piece.y = HEIGHT - 2;
+    assert.equal(e.fillRow(), true);
+    assert.equal(e.piece.y, HEIGHT - 3);
+    assert.equal(e.collides(e.piece.x, e.piece.y, 0, 0), false);
+});
+
+test('заполнение рядов само по себе не заканчивает партию', () => {
+    const e = make(O);
+    let filled = 0;
+    while (e.fillRow()) filled++;
+    assert.equal(e.over, false);
+    assert.equal(e.collides(e.piece.x, e.piece.y, 0, 0), false);
+    assert.equal(filled, HEIGHT - 2, 'два верхних ряда заняты фигурой');
+});

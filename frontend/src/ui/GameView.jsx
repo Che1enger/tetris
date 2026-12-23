@@ -15,7 +15,7 @@ const EMPTY = { score: 0, rings: 0, next: 0, over: false, side: 0 };
  * Игровой экран: башня, счёт, карта граней и кнопки. Через ref отдаёт партию
  * (GameSession), которой управляют экраны одиночной и сетевой игры.
  */
-const GameView = forwardRef(({ blockColor, saved, onChange, onBoard, onPause, opponent, children }, ref) => {
+const GameView = forwardRef(({ blockColor, saved, canFill, onChange, onBoard, onPause, opponent, children }, ref) => {
     const { t } = useTranslation();
     const canvasRef = useRef(null);
     const mapRef = useRef(null);
@@ -29,7 +29,7 @@ const GameView = forwardRef(({ blockColor, saved, onChange, onBoard, onPause, op
     useEffect(() => {
         handlers.current = { onChange, onBoard, onPause };
     });
-    const initial = useRef({ blockColor, saved });
+    const initial = useRef({ blockColor, saved, canFill });
 
     useEffect(() => {
         let session;

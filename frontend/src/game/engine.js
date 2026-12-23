@@ -58,7 +58,7 @@ export class Engine {
      * @param {object} [options]
      * @param {() => number} [options.random] источник случайности (0..1)
      * @param {(name: string, data?: object) => void} [options.onEvent]
-     *   move | rotate | turn | lock | clear | spawn | over
+     *   move | rotate | turn | lock | fill | clear | spawn | over
      */
     constructor({ random = Math.random, onEvent = () => {} } = {}) {
         this.random = random;
@@ -71,6 +71,8 @@ export class Engine {
         this.score = 0;
         this.rings = 0;
         this.over = false;
+        /** Игрок заполнял ряды клавишей: такая партия не идёт в рекорды. */
+        this.assisted = false;
         this.clock = 0;
         this.next = this.randomType();
         this.piece = { type: 0, rot: 0, x: 0, y: 0, side: 0 };
@@ -189,6 +191,50 @@ export class Engine {
         else this.spawn();
     }
 
+    /**
+     * Заполняет нижний незаконченный ряд на грани, где сейчас фигура. Если фигура
+     * мешает, она приподнимается. Верхний ряд не трогаем: это был бы проигрыш.
+     */
+    fillRow() {
+        if (this.over) return false;
+        const { side, type } = this.piece;
+        let y = HEIGHT - 1;
+        while (y > 0 && this.isRowFull(side, y)) y--;
+        if (y === 0) return false;
+
+        const start = cellIndex(side, 0, y);
+        const before = this.grid.slice(start, start + WIDTH);
+        const placed = [];
+        for (let i = start; i < start + WIDTH; i++) {
+            if (this.grid[i]) continue;
+            this.grid[i] = type;
+            placed.push(i);
+        }
+        if (!this.raisePiece()) {
+            this.grid.set(before, start);
+            return false;
+        }
+        this.assisted = true;
+        this.clock = 0;
+        this.emit('fill', { placed });
+        this.clearRings();
+        // После сбора кольца ряды над ним опускаются и могут задеть фигуру.
+        if (!this.raisePiece()) this.finish();
+        return true;
+    }
+
+    /** Поднимает фигуру до первого свободного места. */
+    raisePiece() {
+        const p = this.piece;
+        for (let { y } = p; y >= 0; y--) {
+            if (!this.collides(p.x, y, p.side, p.rot)) {
+                p.y = y;
+                return true;
+            }
+        }
+        return false;
+    }
+
     isRowFull(side, y) {
         const start = cellIndex(side, 0, y);
         for (let i = start; i < start + WIDTH; i++) if (!this.grid[i]) return false;
@@ -236,8 +282,8 @@ export class Engine {
 
     /** Снимок партии — для продолжения после закрытия приложения. */
     save() {
-        const { score, rings, next, piece } = this;
-        return { grid: gridToString(this.grid), score, rings, next, piece: { ...piece } };
+        const { score, rings, next, piece, assisted } = this;
+        return { grid: gridToString(this.grid), score, rings, next, piece: { ...piece }, assisted };
     }
 
     load(state) {
@@ -248,6 +294,7 @@ export class Engine {
         this.rings = state.rings;
         this.next = state.next;
         this.piece = { ...state.piece };
+        this.assisted = Boolean(state.assisted);
         this.over = false;
         this.clock = 0;
         return true;
