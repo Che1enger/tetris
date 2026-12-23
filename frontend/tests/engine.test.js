@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Engine, WIDTH, HEIGHT, SIDES, PIECES, cellIndex, gridFromString, gridToString } from '../src/game/engine.js';
+
+const T = 1, O = 6, I = 7;
+/** Генератор, который всегда выдаёт фигуру данного типа. */
+const always = type => () => (type - 0.5) / 7;
+const make = (type, events = []) =>
+    new Engine({ random: always(type), onEvent: (name, data) => events.push({ name, ...data }) });
+const fillRow = (e, y, sides = [0, 1, 2, 3], skip = []) => {
+    for (const s of sides) for (let x = 0; x < WIDTH; x++) if (!skip.includes(x)) e.grid[cellIndex(s, x, y)] = 1;
+};
+
+test('поворот по часовой стрелке и возврат через четыре поворота', () => {
+    const e = make(T);
+    const cells = r => {
+        const c = PIECES[T].rotations[r];
+        return [0, 2, 4, 6].map(i => `${c[i]},${c[i + 1]}`).sort();
+    };
+    assert.deepEqual(cells(1), ['1,0', '1,1', '1,2', '2,1']);
+    for (let i = 0; i < 4; i++) e.rotate();
+    assert.equal(e.piece.rot, 0);
+    assert.equal(e.piece.x, 5);
+});
+
+test('на краю грани фигура переходит на соседнюю, сохраняя столбец', () => {
+    const e = make(O);
+    while (e.piece.side === 0) e.move(1);
+    assert.deepEqual([e.piece.side, e.piece.x], [1, WIDTH - 2]);
+    e.move(1);
+    e.move(1);
+    e.move(1);
+    assert.equal(e.piece.side, 0, 'полный круг возвращает на исходную грань');
+});
+
+test('переход влево с нулевой грани ведёт на последнюю', () => {
+    const e = make(O);
+    while (e.piece.side === 0) e.move(-1);
+    assert.deepEqual([e.piece.side, e.piece.x], [SIDES - 1, 0]);
+});
+
+test('если соседняя грань занята, фигура остаётся на месте', () => {
+    const e = make(O);
+    for (let i = 0; i < 5; i++) e.move(1);
+    fillRow(e, 0, [1]);
+    fillRow(e, 1, [1]);
+    assert.equal(e.move(1), false);
+    assert.deepEqual([e.piece.side, e.piece.x], [0, WIDTH - 2]);
+});
+
+test('ряд, заполненный на трёх гранях, не исчезает', () => {
+    const e = make(O);
+    fillRow(e, HEIGHT - 1, [1, 2, 3]);
+    fillRow(e, HEIGHT - 1, [0], [5, 6, 0]);
+    e.hardDrop();
+    assert.equal(e.score, 0);
+});
+
+test('замкнутое кольцо исчезает и даёт 100 очков', () => {
+    const events = [];
+    const e = make(O, events);
+    fillRow(e, HEIGHT - 1, [1, 2, 3]);
+    fillRow(e, HEIGHT - 1, [0], [5, 6]);
+    e.hardDrop();
+    assert.equal(e.score, 100);
+    assert.deepEqual(events.find(x => x.name === 'clear').rows, [HEIGHT - 1]);
+    // Верхняя половина квадрата опустилась на освободившийся ряд.
+    assert.equal(e.grid.filter(Boolean).length, 2);
+    assert.equal(e.grid[cellIndex(0, 5, HEIGHT - 1)], O);
+});
+
+test('два несмежных кольца убираются за раз, а ряд между ними остаётся', () => {
+    const e = make(I);
+    const [a, b, c] = [HEIGHT - 3, HEIGHT - 2, HEIGHT - 1];
+    for (const y of [a, c]) {
+        fillRow(e, y, [1, 2, 3]);
+        fillRow(e, y, [0], [5]);
+    }
+    e.grid[cellIndex(2, 3, b)] = 4;
+    e.hardDrop();
+    assert.equal(e.score, 200);
+    assert.equal(e.grid[cellIndex(2, 3, HEIGHT - 1)], 4, 'ряд между кольцами опустился вниз');
+    assert.equal(e.grid.filter(Boolean).length, 3);
+});
+
+test('вертикальная палка поворачивается у обеих стен', () => {
+    for (const dir of [-1, 1]) {
+        for (const rot of [1, 3]) {
+            const e = make(I);
+            e.piece.rot = rot;
+            // Прижимаем к стене, не переходя на соседнюю грань.
+            while (!e.collides(e.piece.x + dir, e.piece.y, 0, rot)) e.piece.x += dir;
+            assert.equal(e.rotate(), true);
+        }
+    }
+});
+
+test('игра заканчивается, когда блок закрепился в верхнем ряду', () => {
+    const events = [];
+    const e = make(O, events);
+    for (let i = 0; i < HEIGHT / 2 && !e.over; i++) e.hardDrop();
+    assert.equal(e.over, true);
+    assert.equal(events.filter(x => x.name === 'over').length, 1);
+    assert.equal(e.move(1), false);
+});
+
+test('гравитация: раз в секунду, быстрее с каждым кольцом, но не быстрее 100 мс', () => {
+    const e = make(T);
+    e.tick(999);
+    assert.equal(e.piece.y, 0);
+    e.tick(1);
+    assert.equal(e.piece.y, 1);
+    e.rings = 5;
+    assert.ok(e.interval < 1000);
+    e.rings = 500;
+    assert.equal(e.interval, 100);
+});
+
+test('сохранение и загрузка партии', () => {
+    const e = make(T);
+    e.hardDrop();
+    e.move(1);
+    const copy = make(O);
+    assert.equal(copy.load(JSON.parse(JSON.stringify(e.save()))), true);
+    assert.deepEqual(copy.save(), e.save());
+    assert.equal(copy.load({ grid: 'мусор' }), false);
+    assert.equal(gridFromString(gridToString(e.grid)).length, e.grid.length);
+});
+
+test('случайные партии не ломают поле', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let game = 0; game < 100; game++) {
+        const e = new Engine({ random });
+        let steps = 0;
+        while (!e.over && steps++ < 5000) {
+            const r = random();
+            if (r < 0.3) e.move(1);
+            else if (r < 0.6) e.move(-1);
+            else if (r < 0.8) e.rotate();
+            else if (r < 0.95) e.softDrop();
+            else e.hardDrop();
+            if (!e.over) assert.equal(e.collides(e.piece.x, e.piece.y, e.piece.side, e.piece.rot), false);
+        }
+        assert.equal(e.over, true);
+    }
+});

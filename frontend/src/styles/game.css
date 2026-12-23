@@ -1,0 +1,289 @@
+.game {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: calc(var(--safe-top) + 10px) var(--safe-x) calc(var(--safe-bottom) + 12px);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.hud,
+.opponent,
+.controls {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 0 12px;
+}
+
+.hud {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hud__score {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.hud__label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.hud__value {
+    font-size: 1.6rem;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.hud__next {
+    display: grid;
+    flex: none;
+    justify-items: center;
+    width: 56px;
+}
+
+.preview {
+    display: block;
+    width: 100%;
+    max-width: 44px;
+    aspect-ratio: 1;
+}
+
+.tower-map {
+    display: block;
+    flex: none;
+}
+
+.opponent {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 8px;
+    padding-bottom: 6px;
+    background: rgba(20, 22, 58, 0.32);
+}
+
+.opponent__info {
+    display: grid;
+    min-width: 0;
+}
+
+.opponent__name {
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.opponent__score {
+    font-size: 1.3rem;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin: 6px 0;
+}
+
+.stage__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+}
+
+.controls {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 1.35fr;
+    gap: 8px;
+}
+
+.control {
+    display: grid;
+    place-items: center;
+    height: 64px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--veil);
+    box-shadow: 0 4px 0 rgba(20, 22, 58, 0.45);
+    cursor: pointer;
+    touch-action: none;
+}
+
+.control:last-child {
+    background: #fff;
+    color: var(--ink-deep);
+}
+
+.control:active {
+    box-shadow: none;
+    transform: translateY(4px);
+}
+
+.control .icon {
+    width: 28px;
+    height: 28px;
+}
+
+/* С мышью и клавиатурой экранные кнопки только занимают место. */
+@media (hover: hover) and (pointer: fine) {
+    .controls {
+        display: none;
+    }
+}
+
+/* Телефон на боку: панели уходят по сторонам, башня занимает всю высоту. */
+@media (orientation: landscape) and (max-height: 560px) {
+    .game {
+        display: grid;
+        grid-template-columns: 210px 1fr 210px;
+        grid-template-rows: auto 1fr;
+        column-gap: 12px;
+    }
+
+    .hud {
+        flex-wrap: wrap;
+        align-self: start;
+    }
+
+    .hud__score {
+        flex-basis: 110px;
+    }
+
+    .opponent {
+        grid-row: 2;
+        flex-wrap: wrap;
+        align-self: start;
+    }
+
+    .stage {
+        grid-row: 1 / -1;
+        grid-column: 2;
+        margin: 0;
+    }
+
+    .controls {
+        grid-row: 1 / -1;
+        grid-column: 3;
+        grid-template-columns: 1fr 1fr;
+        align-self: end;
+    }
+
+    .control:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    padding: calc(var(--safe-top) + 16px) 20px calc(var(--safe-bottom) + 16px);
+    overflow-y: auto;
+    background: rgba(20, 22, 58, 0.62);
+    animation: appear 0.18s ease-out;
+}
+
+.dialog {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    max-width: 360px;
+    padding: 24px;
+    border-radius: 18px;
+    background: var(--ink);
+    user-select: text;
+}
+
+.dialog .button:not(.button--primary) {
+    background: #363a72;
+}
+
+.dialog__title {
+    font-size: 1.7rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+}
+
+.dialog__score {
+    font-size: 4rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+}
+
+.dialog__text {
+    margin-bottom: 8px;
+}
+
+.dialog .button--primary {
+    margin-bottom: 6px;
+}
+
+.help {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.help__controls {
+    font-weight: 600;
+}
+
+.versus {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.versus dt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.versus dd {
+    font-size: 2.2rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.banner {
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--safe-bottom) + 100px);
+    left: 16px;
+    z-index: 1;
+    display: grid;
+    gap: 2px;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 16px 20px;
+    border-radius: 14px;
+    background: var(--ink);
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}

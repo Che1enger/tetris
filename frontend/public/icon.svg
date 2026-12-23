@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="s" x2="0" y2="1"><stop stop-color="#5b2559"/><stop offset=".6" stop-color="#b5483f"/><stop offset="1" stop-color="#f19a45"/></linearGradient>
+  </defs>
+  <path fill="url(#s)" d="M0 0h512v512H0z"/>
+  <path fill="#1d2047" d="M96 118l160 46v348H96z"/>
+  <path fill="#14163a" d="M416 118l-160 46v348h160z"/>
+  <g stroke-linejoin="round" stroke-width="10">
+    <g fill="#ffc53d" stroke="#ffc53d"><path d="M107 226l39 9v40l-39-7zM107 287l39 6v40l-39-4zM107 348l39 4v40l-39-2zM160 296l39 6v40l-39-4z"/></g>
+    <g fill="#48aef0" stroke="#48aef0"><path d="M107 409l39 2v40l-39-1zM160 357l39 4v40l-39-3zM160 415l39 2v40l-39-1zM213 420l33 1v40l-33-1z"/></g>
+    <g fill="#d94e2a" stroke="#d94e2a"><path d="M266 303l39-6v40l-39 5zM266 362l39-5v40l-39 4zM266 421l39-3v40l-39 2zM319 355l39-5v40l-39 4z"/></g>
+    <g fill="#2fa878" stroke="#2fa878"><path d="M319 415l39-3v40l-39 2zM372 408l33-3v40l-33 2zM372 348l33-4v40l-33 3zM372 288l33-6v40l-33 5z"/></g>
+  </g>
+</svg>

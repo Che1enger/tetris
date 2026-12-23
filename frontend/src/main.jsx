@@ -1,13 +1,13 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/rubik';
+import './styles/base.css';
+import './styles/ui.css';
+import './lib/i18n';
+import App from './App';
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <div style={{width: '90vw', display: 'flex', justifyContent: 'center'}}>
-      <App />
-    </div>
-    
-  </StrictMode>,
-)
+    <StrictMode>
+        <App />
+    </StrictMode>,
+);

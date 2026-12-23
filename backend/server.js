@@ -9,6 +9,7 @@ import { Server } from 'socket.io';
 import User from './models/User.js';
 import Game from './models/Game.js';
 import adminRoutes from './routes/admin.js';
+import { attachRealtime } from './realtime.js';
 
 
 dotenv.config();
@@ -18,8 +19,15 @@ const server = http.createServer(app);
 const allowedOrigins = [
     'https://frontend-iota-orpin.vercel.app',
     'http://localhost:5173',
-    'https://backend2-hazel.vercel.app'
+    'https://backend2-hazel.vercel.app',
+    // Приложение на Capacitor открывает страницы с этих адресов
+    'capacitor://localhost', // iOS
+    'https://localhost', // Android
+    ...(process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean)
 ];
+
+// Часовой токен выбрасывал игрока из аккаунта посреди дня
+const TOKEN_LIFETIME = process.env.JWT_EXPIRES_IN || '30d';
 
 // Разрешить доступ только для определенного фронтенда
 app.use(cors({
@@ -89,7 +97,6 @@ const authenticateToken = async (req, res, next) => {
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        console.log('Decoded token:', decoded);
         req.user = { 
             userId: decoded.id  
         };
@@ -131,7 +138,7 @@ app.post('/api/register', async (req, res) => {
         console.log('User registered successfully:', username);
 
         // Генерация JWT-токена для нового пользователя
-        const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+        const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, { expiresIn: TOKEN_LIFETIME });
         console.log('Token generated for new user:', username);
 
         // Возвращаем успешный ответ с токеном и данными пользователя
@@ -179,7 +186,7 @@ app.post('/api/login', async (req, res) => {
             });
         }
 
-        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: TOKEN_LIFETIME });
         console.log('Token generated for user:', username);
 
         res.json({
@@ -200,6 +207,25 @@ app.post('/api/login', async (req, res) => {
     }
 });
 
+
+// Проверка токена при запуске клиента
+app.get('/api/verify-token', authenticateToken, async (req, res) => {
+    try {
+        const user = await User.findById(req.user.userId).select('username email isAdmin');
+        if (!user) return res.status(401).json({ message: 'User not found' });
+        res.json({
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email,
+                isAdmin: user.isAdmin
+            }
+        });
+    } catch (error) {
+        console.error('Error verifying token:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
 
 app.get('/test-cors', (req, res) => {
     res.json({ message: 'CORS is working!' });
@@ -276,35 +302,6 @@ app.get('/api/leaderboard/network', authenticateToken, async (req, res) => {
         });
     } catch (error) {
         console.error('Ошибка при получении лидерборда сетевой игры:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
-});
-
-// Update user's network wins
-app.post('/api/network/win', authenticateToken, async (req, res) => {
-    try {
-        console.log('Received network win request for user ID:', req.user.userId);
-        
-        const user = await User.findById(req.user.userId);
-        
-        if (!user) {
-            console.error('Пользователь не найден для ID:', req.user.userId);
-            return res.status(404).json({ error: 'Пользователь не найден' });
-        }
-
-        console.log('Текущее количество побед:', user.networkWins);
-        
-        user.networkWins = (user.networkWins || 0) + 1;
-        await user.save();
-        
-        console.log('Обновленное количество побед:', user.networkWins);
-        
-        res.json({ 
-            success: true, 
-            networkWins: user.networkWins 
-        });
-    } catch (error) {
-        console.error('Ошибка при обновлении побед:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -464,186 +461,32 @@ app.post('/api/games', authenticateToken, async (req, res) => {
     }
 });
 
-// WebSocket: обработка поиска противников и начала игры
-let waitingPlayer = null;
-const players = new Map();
-const playerSockets = new Map();
-const gameStates = new Map();
-
-// WebSocket: обработка обновления состояния игры
-io.on('connection', (socket) => {
-    console.log(`🔗 Игрок подключен: ${socket.id}`);
-
-    socket.on('find-opponent', (data) => {
-        if (waitingPlayer) {
-            const opponentSocket = waitingPlayer;
-
-            // Создаем игру и сохраняем сокеты
-            const gameId = `${socket.id}_${opponentSocket.id}`;
-            players.set(gameId, { player1: socket, player2: opponentSocket });
-
-            // Отправляем событие начала игры с именами игроков
-            opponentSocket.emit('opponent-found', { 
-                opponent: { username: data.username }, 
-                gameId 
-            });
-            socket.emit('opponent-found', { 
-                opponent: { username: waitingPlayer.username }, 
-                gameId 
-            });
-
-            waitingPlayer = null;
-        } else {
-            waitingPlayer = socket;
-            waitingPlayer.username = data.username;
-            socket.emit('waiting-for-opponent', { message: 'Ожидание противника...' });
-        }
-    });
-
-    socket.on('opponent-game-state', (data) => {
-        console.log('📥 Данные от клиента:', data);
-    
-        const game = players.get(data.gameId);
-        console.log('🎮 Найденная игра:', game);
-    
-        if (game) {
-            const opponentSocket = game.player1 === socket ? game.player2 : game.player1;
-            console.log('🎯 Сокет оппонента:', opponentSocket);
-    
-            if (opponentSocket && typeof opponentSocket.emit === 'function') {
-                opponentSocket.emit('opponent-game-state', data);
-            } else {
-                console.error('⚠️ Ошибка: Оппонентский сокет не найден или не поддерживает emit');
-            }
-        } else {
-            console.error('⚠️ Ошибка: Игра не найдена для gameId:', data.gameId);
-        }
-    });
-
-    // Обработка окончания игры
-    socket.on('game-over', async ({ username, gameId, score }) => {
-        try {
-            console.log(`🎮 Игрок ${username} закончил игру ${gameId} со счетом ${score}`);
-            
-            const game = players.get(gameId);
-            if (game) {
-                // Получаем или создаем состояние игры
-                if (!gameStates.has(gameId)) {
-                    gameStates.set(gameId, {
-                        player1: null,
-                        player2: null
-                    });
-                }
-                
-                const gameState = gameStates.get(gameId);
-                const isPlayer1 = game.player1.id === socket.id;
-                
-                // Сохраняем результат игрока
-                if (isPlayer1) {
-                    gameState.player1 = { username, score, socketId: game.player1.id };
-                } else {
-                    gameState.player2 = { username, score, socketId: game.player2.id };
-                }
-                
-                // Проверяем, закончили ли оба игрока
-                if (gameState.player1 && gameState.player2) {
-                    console.log('Оба игрока закончили игру, определяем победителя...');
-                    
-                    let winner, loser;
-                    // Определяем победителя по очкам
-                    if (gameState.player1.score > gameState.player2.score) {
-                        winner = gameState.player1;
-                        loser = gameState.player2;
-                    } else if (gameState.player2.score > gameState.player1.score) {
-                        winner = gameState.player2;
-                        loser = gameState.player1;
-                    } else {
-                        // При равном счете побеждает тот, кто закончил последним
-                        winner = gameState.player2;
-                        loser = gameState.player1;
-                    }
-                    
-                    // Получаем ID игроков из базы данных
-                    const winnerUser = await User.findOne({ username: winner.username });
-                    const loserUser = await User.findOne({ username: loser.username });
-
-                    if (!winnerUser || !loserUser) {
-                        console.error('Could not find users:', winner.username, loser.username);
-                        return;
-                    }
-
-                    // Создаем новую запись об игре
-                    const gameRecord = new Game({
-                        player1: winnerUser._id,
-                        player2: loserUser._id,
-                        winner: winnerUser._id,
-                        score: winner.score,
-                        isMultiplayer: true
-                    });
-                    await gameRecord.save();
-
-                    // Обновляем статистику победителя
-                    await User.findByIdAndUpdate(winnerUser._id, { 
-                        $inc: { networkWins: 1, gamesPlayed: 1 } 
-                    });
-                    // Обновляем статистику проигравшего
-                    await User.findByIdAndUpdate(loserUser._id, { 
-                        $inc: { gamesPlayed: 1 } 
-                    });
-
-                    // Update networkMaxScore for winner
-                    if (winner.score > (winnerUser.networkMaxScore || 0)) {
-                        await User.findByIdAndUpdate(winnerUser._id, { networkMaxScore: winner.score });
-                    }
-
-                    // Отправляем событие окончания игры обоим игрокам
-                    const gameOverData = {
-                        winner: winner.username,
-                        loser: loser.username,
-                        winnerScore: winner.score,
-                        loserScore: loser.score,
-                        gameOver: true
-                    };
-
-                    // Используем socket.id вместо playerSockets
-                    io.to(winner.socketId).emit('game-over', gameOverData);
-                    io.to(loser.socketId).emit('game-over', gameOverData);
-
-                    console.log('Отправлены события game-over игрокам:', {
-                        winner: winner.username,
-                        winnerSocket: winner.socketId,
-                        loser: loser.username,
-                        loserSocket: loser.socketId,
-                        gameOverData
-                    });
-
-                    // Очищаем данные игры
-                    players.delete(gameId);
-                    gameStates.delete(gameId);
-                }
-            }
-        } catch (error) {
-            console.error('Error handling game over:', error);
-        }
-    });
-
-    // Отключение игрока
-    socket.on('disconnect', () => {
-        console.log(`🔌 Игрок отключился: ${socket.id}`);
-        
-        // Находим и удаляем все игры этого игрока
-        for (const [gameId, game] of players.entries()) {
-            if (game.player1 === socket || game.player2 === socket) {
-                players.delete(gameId);
-            }
-        }
-        
-        // Удаляем сокет из списка ожидающих
-        if (waitingPlayer === socket) {
-            waitingPlayer = null;
-        }
-    });
-    
+// Сетевая игра: подбор соперника, обмен состоянием, определение победителя
+attachRealtime(io, {
+    async authenticate(token) {
+        const { id } = jwt.verify(token, process.env.JWT_SECRET);
+        const user = await User.findById(id).select('username');
+        return user && { id: String(user._id), username: user.username };
+    },
+    async saveMatch({ winner, loser }) {
+        await Promise.all([
+            Game.create({
+                player1: winner.id,
+                player2: loser.id,
+                winner: winner.id,
+                score: winner.score,
+                isMultiplayer: true
+            }),
+            User.updateOne({ _id: winner.id }, {
+                $inc: { networkWins: 1, gamesPlayed: 1 },
+                $max: { networkMaxScore: winner.score }
+            }),
+            User.updateOne({ _id: loser.id }, {
+                $inc: { gamesPlayed: 1 },
+                $max: { networkMaxScore: loser.score }
+            })
+        ]);
+    }
 });
 
 // Запуск сервера

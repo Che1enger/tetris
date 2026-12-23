@@ -1,0 +1,158 @@
+import { Engine, gridToString } from './engine.js';
+import { feedback } from './feedback.js';
+import { Input } from './input.js';
+import { TowerRenderer } from './renderer.js';
+
+/** Не даём одному долгому кадру (вкладка была в фоне) уронить фигуру на пол-башни. */
+const MAX_FRAME = 100;
+
+/**
+ * Одна партия: связывает правила, графику, управление и звук в одном цикле.
+ * React узнаёт о происходящем только через onChange — и только когда меняется
+ * то, что он показывает, а не каждый кадр.
+ */
+export class GameSession {
+    /**
+     * @param {HTMLCanvasElement} canvas
+     * @param {object} options
+     * @param {(state: object) => void} options.onChange счёт, следующая фигура, грань, конец игры
+     * @param {(engine: Engine, boardChanged: boolean) => void} [options.onBoard] что-то сдвинулось на поле
+     * @param {() => void} [options.onPause] игрок нажал паузу
+     * @param {object | null} [options.saved] сохранённая партия
+     */
+    constructor(canvas, { blockColor, reducedMotion, saved, onChange, onBoard, onPause }) {
+        this.onChange = onChange;
+        this.onBoard = onBoard;
+        this.onPause = onPause;
+        this.running = false;
+        this.moved = true;
+        this.boardChanged = true;
+
+        this.renderer = new TowerRenderer(canvas, { blockColor, reducedMotion });
+        this.renderer.pieceVisible = true;
+        this.engine = new Engine({ onEvent: (name, data) => this.handle(name, data) });
+        if (saved) this.engine.load(saved);
+        this.sync();
+
+        this.input = new Input(action => this.act(action));
+        this.detachGestures = this.input.attachGestures(canvas, () => this.renderer.cellSize);
+        this.observer = new ResizeObserver(([entry]) => {
+            this.renderer.resize(entry.contentRect.width, entry.contentRect.height);
+        });
+        this.observer.observe(canvas.parentElement);
+
+        this.lastTime = performance.now();
+        this.loop = this.loop.bind(this);
+        this.raf = requestAnimationFrame(this.loop);
+    }
+
+    loop(now) {
+        this.raf = requestAnimationFrame(this.loop);
+        const ms = Math.min(now - this.lastTime, MAX_FRAME);
+        this.lastTime = now;
+        if (this.running && !this.renderer.busy) {
+            this.input.tick(ms);
+            this.engine.tick(ms);
+        }
+        if (this.moved) {
+            this.moved = false;
+            const { engine } = this;
+            if (!engine.over) this.renderer.setPiece(engine.piece, engine.landingY);
+            this.onBoard?.(engine, this.boardChanged);
+            this.boardChanged = false;
+        }
+        this.renderer.frame(ms / 1000);
+    }
+
+    act(action) {
+        if (action === 'pause') {
+            this.onPause?.();
+            return null;
+        }
+        if (!this.running || this.renderer.busy || this.engine.over) return null;
+        const { engine } = this;
+        const { side } = engine.piece;
+        if (action === 'left') engine.move(-1);
+        else if (action === 'right') engine.move(1);
+        else if (action === 'rotate') engine.rotate();
+        else if (action === 'down') engine.softDrop();
+        else if (action === 'drop') engine.hardDrop();
+        return engine.piece.side === side ? null : 'turn';
+    }
+
+    handle(name, data) {
+        const { engine, renderer } = this;
+        if (!engine) return; // события из конструктора Engine
+        this.moved = true;
+        feedback(name);
+        switch (name) {
+            case 'turn':
+                renderer.turnBy(data.dir);
+                this.notify();
+                break;
+            case 'lock':
+                this.boardChanged = true;
+                this.input.pieceLocked();
+                renderer.lockPiece(engine.grid, data.placed, data.distance);
+                break;
+            case 'clear':
+                renderer.clearRings(engine.grid, data);
+                break;
+            case 'spawn':
+                renderer.setPiece(engine.piece, engine.landingY, { snap: true });
+                this.notify();
+                break;
+            case 'over':
+                renderer.pieceVisible = false;
+                renderer.dirty = true;
+                this.running = false;
+                this.notify();
+                break;
+        }
+    }
+
+    notify() {
+        const { score, rings, next, over, piece } = this.engine;
+        this.onChange({ score, rings, next, over, side: piece.side });
+    }
+
+    /** Показать текущее состояние движка целиком, без анимации. */
+    sync() {
+        const { engine, renderer } = this;
+        renderer.setGrid(engine.grid);
+        renderer.faceSide(engine.piece.side);
+        renderer.setPiece(engine.piece, engine.landingY, { snap: true });
+        renderer.pieceVisible = true;
+        this.moved = this.boardChanged = true;
+        this.notify();
+    }
+
+    restart() {
+        this.engine.reset();
+        this.sync();
+        this.resume();
+    }
+
+    resume() {
+        this.running = !this.engine.over;
+    }
+
+    pause() {
+        this.running = false;
+        this.input.release();
+    }
+
+    /** Компактное состояние для соперника: поле передаётся, только когда изменилось. */
+    snapshot(withGrid) {
+        const { grid, piece, score } = this.engine;
+        return { grid: withGrid ? gridToString(grid) : undefined, piece: { ...piece }, score };
+    }
+
+    dispose() {
+        cancelAnimationFrame(this.raf);
+        this.observer.disconnect();
+        this.detachGestures();
+        this.input.dispose();
+        this.renderer.dispose();
+    }
+}
