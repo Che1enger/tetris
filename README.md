@@ -19,7 +19,15 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 | `MONGODB_URI`, `JWT_SECRET` | backend | обязательны |
 | `JWT_EXPIRES_IN` | backend | срок жизни входа, по умолчанию `30d` |
 | `ALLOWED_ORIGINS` | backend | дополнительные адреса клиентов через запятую |
-| `VITE_API_URL`, `VITE_SOCKET_URL` | frontend | адреса сервера, если они отличаются от `src/lib/config.js` |
+| `VITE_API_URL`, `VITE_SOCKET_URL` | frontend | адреса сервера, если они отличаются от `src/lib/config.js`; пустое значение — тот же адрес, что у сайта |
+
+## Выкладка на Vercel
+
+Корневой `vercel.json` собирает сайт и сервер одним проектом на одном адресе: `/api` и `/socket.io` обслуживает сервис `backend`, остальное — `frontend`. Root Directory проекта — корень репозитория. В настройках проекта нужны `MONGODB_URI` и `JWT_SECRET`.
+
+Отдельные проекты с Root Directory `frontend` и `backend` этот файл не читают и работают по своим `vercel.json`.
+
+Мобильному приложению нужен полный адрес сервера: соберите его с `VITE_API_URL=https://адрес-проекта`.
 
 ## Как устроен frontend
 

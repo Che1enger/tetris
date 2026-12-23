@@ -171,9 +171,12 @@ const OnlineGame = () => {
     const userId = user.id;
 
     useEffect(() => {
-        const socket = io(SOCKET_URL, {
+        const socket = io(SOCKET_URL || window.location.origin, {
             auth: { token: storage.get('token') },
             reconnection: false,
+            // Сначала WebSocket: запросы polling на Vercel могут попасть на разные экземпляры сервера
+            transports: ['websocket', 'polling'],
+            tryAllTransports: true,
         });
         setConnection(socket);
         setMatch(null);

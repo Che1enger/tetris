@@ -29,22 +29,15 @@ const allowedOrigins = [
 // Часовой токен выбрасывал игрока из аккаунта посреди дня
 const TOKEN_LIFETIME = process.env.JWT_EXPIRES_IN || '30d';
 
-// Разрешить доступ только для определенного фронтенда
+// Чужим сайтам не выдаём CORS-заголовки, и браузер сам блокирует их запросы.
+// Ошибку не бросаем: браузер присылает Origin и тогда, когда сайт и сервер на одном адресе.
 app.use(cors({
-    origin: function(origin, callback) {
-        // allow requests with no origin (like mobile apps or curl requests)
-        if(!origin) return callback(null, true);
-        if(allowedOrigins.indexOf(origin) === -1){
-            return callback(new Error('The CORS policy for this site does not allow access from the specified Origin.'), false);
-        }
-        return callback(null, true);
-    },
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     exposedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
-    preflightContinue: false,
-    optionsSuccessStatus: 204
+    maxAge: 86400
 }));
 
 // Настройка Socket.IO с CORS
@@ -58,27 +51,6 @@ const io = new Server(server, {
 });
 
 app.use(express.json());
-
-// Middleware для добавления CORS заголовков
-const addCorsHeaders = (req, res, next) => {
-    const origin = req.headers.origin;
-    if (allowedOrigins.includes(origin)) {
-        res.header('Access-Control-Allow-Origin', origin);
-        res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-        res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-        res.header('Access-Control-Allow-Credentials', 'true');
-        res.header('Access-Control-Max-Age', '86400'); // 24 hours
-        
-        // Handle preflight requests
-        if (req.method === 'OPTIONS') {
-            return res.status(204).end();
-        }
-    }
-    next();
-};
-
-// Применяем middleware для всех маршрутов
-app.use(addCorsHeaders);
 
 // Подключаем админ роуты
 app.use('/api/admin', adminRoutes);
