@@ -25,7 +25,7 @@
     "rule2": "Push a piece past the edge and it moves to the next side.",
     "rule3": "A row that is finished on its side turns lighter. The map at the top shows all four sides at once.",
     "touch": "Drag to move, tap to rotate, swipe down to drop.",
-    "keyboard": "Arrow keys move and rotate, space drops, P pauses.",
+    "keyboard": "Arrow keys move and rotate, space drops, P pauses. G fills a row on the side in front of you.",
     "start": "Start",
     "close": "Got it"
   },
@@ -38,6 +38,7 @@
     "restart": "Start over",
     "over": "Game over",
     "newBest": "New best score!",
+    "assisted": "You filled rows with G, so this game does not count as a record.",
     "playAgain": "Play again",
     "rings_one": "{{count}} ring closed",
     "rings_other": "{{count}} rings closed",

@@ -9,6 +9,7 @@ const KEYS = {
     ArrowUp: 'rotate', KeyW: 'rotate',
     ArrowDown: 'down', KeyS: 'down',
     Space: 'drop',
+    KeyG: 'fill',
     Escape: 'pause', KeyP: 'pause',
 };
 const REPEATABLE = new Set(['left', 'right', 'down']);

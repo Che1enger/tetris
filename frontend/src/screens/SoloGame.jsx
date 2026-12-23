@@ -61,10 +61,11 @@ const SoloGame = () => {
         state => {
             if (!state.over) return;
             clearSavedGame(user);
-            const isRecord = saveBest(user, state.score);
-            setResult({ score: state.score, rings: state.rings, isRecord });
+            const { score, rings, assisted } = state;
+            const isRecord = !assisted && saveBest(user, score);
+            setResult({ score, rings, isRecord, assisted });
             setPhase('over');
-            if (user && state.score > 0) submitResult(state.score);
+            if (user && score > 0 && !assisted) submitResult(score);
         },
         [user],
     );
@@ -94,6 +95,7 @@ const SoloGame = () => {
             ref={session}
             blockColor={getBlockColor(user)}
             saved={saved}
+            canFill
             onChange={handleChange}
             onPause={togglePause}
         >
@@ -127,6 +129,7 @@ const SoloGame = () => {
                 <Dialog title={t(result.isRecord ? 'game.newBest' : 'game.over')}>
                     <p className="dialog__score">{result.score}</p>
                     <p className="dialog__text">{t('game.rings', { count: result.rings })}</p>
+                    {result.assisted && <p className="dialog__text">{t('game.assisted')}</p>}
                     <button className="button button--primary" onClick={restart}>
                         {t('game.playAgain')}
                     </button>

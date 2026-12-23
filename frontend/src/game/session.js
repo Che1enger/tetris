@@ -19,8 +19,10 @@ export class GameSession {
      * @param {(engine: Engine, boardChanged: boolean) => void} [options.onBoard] что-то сдвинулось на поле
      * @param {() => void} [options.onPause] игрок нажал паузу
      * @param {object | null} [options.saved] сохранённая партия
+     * @param {boolean} [options.canFill] можно ли заполнять ряды клавишей
      */
-    constructor(canvas, { blockColor, reducedMotion, saved, onChange, onBoard, onPause }) {
+    constructor(canvas, { blockColor, reducedMotion, saved, canFill = false, onChange, onBoard, onPause }) {
+        this.canFill = canFill;
         this.onChange = onChange;
         this.onBoard = onBoard;
         this.onPause = onPause;
@@ -77,6 +79,7 @@ export class GameSession {
         else if (action === 'rotate') engine.rotate();
         else if (action === 'down') engine.softDrop();
         else if (action === 'drop') engine.hardDrop();
+        else if (action === 'fill' && this.canFill && engine.fillRow()) this.notify();
         return engine.piece.side === side ? null : 'turn';
     }
 
@@ -95,6 +98,10 @@ export class GameSession {
                 this.input.pieceLocked();
                 renderer.lockPiece(engine.grid, data.placed, data.distance);
                 break;
+            case 'fill':
+                this.boardChanged = true;
+                renderer.lockPiece(engine.grid, data.placed, 0);
+                break;
             case 'clear':
                 renderer.clearRings(engine.grid, data);
                 break;
@@ -112,8 +119,8 @@ export class GameSession {
     }
 
     notify() {
-        const { score, rings, next, over, piece } = this.engine;
-        this.onChange({ score, rings, next, over, side: piece.side });
+        const { score, rings, next, over, piece, assisted } = this.engine;
+        this.onChange({ score, rings, next, over, side: piece.side, assisted });
     }
 
     /** Показать текущее состояние движка целиком, без анимации. */
