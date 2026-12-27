@@ -1,4 +1,5 @@
 /** Данные игрока на устройстве: рекорды, незаконченные партии, цвет блоков, выбранный режим. */
+import { gridFromString } from '../game/engine';
 import { MODES } from './modes';
 import { storage } from './storage';
 
@@ -17,7 +18,9 @@ export function saveBest(user, mode, score) {
 /** Партии прежней версии, где ряды заполнялись без ограничений, не продолжаем: они обогнали бы честные рекорды. */
 export function getSavedGame(user, mode) {
     const game = storage.getJSON(key('game', mode, user));
-    return game?.assisted ? null : game;
+    if (!game || game.assisted) return null;
+    // Классику на поле прежнего размера продолжить нельзя.
+    return mode === 'classic' && !gridFromString(game.grid) ? null : game;
 }
 export const saveGame = (user, mode, state) => storage.setJSON(key('game', mode, user), state);
 export const clearSavedGame = (user, mode) => storage.remove(key('game', mode, user));

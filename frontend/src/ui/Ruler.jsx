@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, memo, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SIDES, bestRow } from '../game/engine';
 import { SIDE_COLORS } from '../game/palette';
@@ -36,7 +36,7 @@ const Ruler = forwardRef(({ width, height, aside, onTurn }, ref) => {
                 const part = column / total;
                 const side = Math.min(SIDES - 1, Math.floor(column / width));
                 const shift = side * GAP - part * GAP * (SIDES - 1);
-                pointer.current.style.left = `calc(${part * 100}% + ${shift}px)`;
+                pointer.current.style.transform = `translateX(calc(${part * 100}% + ${shift}px))`;
             },
         }),
         [width, height, total],
@@ -62,7 +62,9 @@ const Ruler = forwardRef(({ width, height, aside, onTurn }, ref) => {
                 <span>{aside}</span>
             </div>
             <div className="ruler__track" ref={track} aria-hidden="true">
-                <i className="ruler__pointer" ref={pointer} />
+                <span className="ruler__lane">
+                    <i className="ruler__pointer" ref={pointer} />
+                </span>
                 {SIDE_LIST.map(side => (
                     <div key={side} className="ruler__side" style={{ '--side': SIDE_COLORS[side] }}>
                         {[...row.marks.slice(side * width, (side + 1) * width)].map((mark, x) => (
@@ -76,4 +78,4 @@ const Ruler = forwardRef(({ width, height, aside, onTurn }, ref) => {
 });
 Ruler.displayName = 'Ruler';
 
-export default Ruler;
+export default memo(Ruler);

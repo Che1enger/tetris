@@ -2,14 +2,15 @@
  * Правила игры. Чистая логика: без DOM, React и Three.js, поэтому её можно
  * тестировать в Node и переиспользовать на любой платформе.
  *
- * Башня — это четыре грани по 12×20 клеток. Ряд исчезает, только когда он
+ * Башня — это четыре одинаковые грани. Ряд исчезает, только когда он
  * замкнут по кругу, то есть заполнен на всех четырёх гранях сразу.
  */
-export const WIDTH = 12;
-export const HEIGHT = 20;
+export const WIDTH = 11;
+export const HEIGHT = 19;
 export const SIDES = 4;
 /** Башня для битвы уже: кольцо замыкается чаще, и атаки идут одна за другой. */
 export const BATTLE_WIDTH = 8;
+export const BATTLE_HEIGHT = 20;
 
 const POINTS_PER_RING = 100;
 /** Классика: за ряд, который игрок сам выложил на одной грани. Первая награда приходит задолго до кольца. */
@@ -85,12 +86,13 @@ export class Engine {
         this.battle = battle;
         this.foundation = foundation;
         this.width = battle ? BATTLE_WIDTH : WIDTH;
+        this.height = battle ? BATTLE_HEIGHT : HEIGHT;
         this.emit = onEvent;
         this.reset();
     }
 
     reset() {
-        this.grid = new Uint8Array(this.width * HEIGHT * SIDES);
+        this.grid = new Uint8Array(this.width * this.height * SIDES);
         this.score = 0;
         this.rings = 0;
         this.over = false;
@@ -110,7 +112,7 @@ export class Engine {
 
     /** Номер клетки в grid: грань за гранью, ряд за рядом. */
     index(side, x, y) {
-        return (side * HEIGHT + y) * this.width + x;
+        return (side * this.height + y) * this.width + x;
     }
 
     randomType() {
@@ -131,7 +133,7 @@ export class Engine {
         for (let i = 0; i < 8; i += 2) {
             const cx = x + cells[i];
             const cy = y + cells[i + 1];
-            if (cx < 0 || cx >= this.width || cy >= HEIGHT || this.grid[this.index(side, cx, cy)]) return true;
+            if (cx < 0 || cx >= this.width || cy >= this.height || this.grid[this.index(side, cx, cy)]) return true;
         }
         return false;
     }
@@ -263,12 +265,12 @@ export class Engine {
         let fits = true;
         for (let side = 0; side < SIDES; side++) {
             const start = this.index(side, 0, 0);
-            const end = start + this.width * HEIGHT;
+            const end = start + this.width * this.height;
             if (this.grid.subarray(start, start + rows * this.width).some(Boolean)) fits = false;
             this.grid.copyWithin(start, start + rows * this.width, end);
             this.grid.fill(GREY, end - rows * this.width, end);
             const gap = Math.floor(this.random() * (this.width - GAP + 1));
-            for (let y = HEIGHT - rows; y < HEIGHT; y++) {
+            for (let y = this.height - rows; y < this.height; y++) {
                 this.grid.fill(0, this.index(side, gap, y), this.index(side, gap, y) + GAP);
             }
         }
@@ -279,7 +281,7 @@ export class Engine {
     layFoundation() {
         for (let side = 0; side < SIDES; side++) {
             const gap = Math.floor(this.random() * (this.width - GAP + 1));
-            for (let row = HEIGHT - 1; row >= HEIGHT - FOUNDATION_ROWS; row--) this.coverRow(side, row, gap);
+            for (let i = 1; i <= FOUNDATION_ROWS; i++) this.coverRow(side, this.height - i, gap);
         }
     }
 
@@ -291,7 +293,7 @@ export class Engine {
     fillRow() {
         if (this.over || !this.charges) return false;
         const { side } = this.piece;
-        let row = HEIGHT - 1;
+        let row = this.height - 1;
         while (row > 0 && this.isRowFull(side, row)) row--;
         if (row === 0) return false;
 
@@ -318,7 +320,7 @@ export class Engine {
      */
     coverRow(side, row, gap = -GAP) {
         const start = this.index(side, 0, 0);
-        const before = this.grid.slice(start, start + this.width * HEIGHT);
+        const before = this.grid.slice(start, start + this.width * this.height);
         let best = null;
         for (let attempt = 0; attempt < COVER_ATTEMPTS && best?.holes !== 0; attempt++) {
             this.grid.set(before, start);
@@ -407,7 +409,7 @@ export class Engine {
 
     clearRings() {
         const rows = [];
-        for (let y = 0; y < HEIGHT; y++) if (this.isRing(y)) rows.push(y);
+        for (let y = 0; y < this.height; y++) if (this.isRing(y)) rows.push(y);
         if (!rows.length) return 0;
 
         const before = this.grid.slice();
@@ -441,14 +443,14 @@ export class Engine {
      * @returns {{ y: number, filled: number }}
      */
     get bestRow() {
-        return bestRow(this.grid, this.width, HEIGHT);
+        return bestRow(this.grid, this.width, this.height);
     }
 
     spawn() {
         const p = this.piece;
         p.type = this.next;
         p.rot = 0;
-        p.x = (this.width >> 1) - (PIECES[p.type].size >> 1);
+        p.x = Math.round((this.width - PIECES[p.type].size) / 2);
         p.y = 0;
         this.next = this.randomType();
         if (this.collides(p.x, p.y, p.side, p.rot)) this.finish();
@@ -483,8 +485,9 @@ export class Engine {
 
 export const gridToString = grid => grid.join('');
 
-export function gridFromString(text, width = WIDTH) {
-    if (typeof text !== 'string' || text.length !== width * HEIGHT * SIDES || /[^0-8]/.test(text)) return null;
+/** @returns {Uint8Array | null} null — поле испорчено или другого размера */
+export function gridFromString(text, width = WIDTH, height = HEIGHT) {
+    if (typeof text !== 'string' || text.length !== width * height * SIDES || /[^0-8]/.test(text)) return null;
     return Uint8Array.from(text, Number);
 }
 

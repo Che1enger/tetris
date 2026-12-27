@@ -1,10 +1,10 @@
-import { Engine, HEIGHT, PIECES, PIECE_TYPES, SIDES } from './engine.js';
+import { Engine, PIECES, PIECE_TYPES, SIDES } from './engine.js';
 import { PLACE_HEIGHT, PlaceEngine, RING, SHAPES, placeIndex } from './place.js';
 
 const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** Складывает правдоподобную недостроенную башню для главного меню. */
-export function buildDemoGrid({ battle = false, piecesPerSide = battle ? 9 : 27, seed = 11 } = {}) {
+export function buildDemoGrid({ battle = false, piecesPerSide = battle ? 9 : 24, seed = battle ? 11 : 21 } = {}) {
     const random = seeded(seed);
     const engine = new Engine({ random, battle });
     for (let i = 0; i < piecesPerSide * SIDES; i++) {
@@ -23,7 +23,7 @@ export function buildDemoGrid({ battle = false, piecesPerSide = battle ? 9 : 27,
                     engine.piece.y = y;
                     const below = y + cells[c + 1] + 1;
                     const covered = cells.some((v, k) => k % 2 === 0 && v === cells[c] && cells[k + 1] === cells[c + 1] + 1);
-                    const hole = below < HEIGHT && !covered && !engine.grid[engine.index(side, x + cells[c], below)];
+                    const hole = below < engine.height && !covered && !engine.grid[engine.index(side, x + cells[c], below)];
                     if (hole) value -= 5;
                 }
                 if (!best || value > best.value) best = { value, rot, x };

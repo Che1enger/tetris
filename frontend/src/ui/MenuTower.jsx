@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { buildDemoGrid, buildPlaceDemo } from '../game/demo';
-import { BATTLE_WIDTH, HEIGHT, WIDTH } from '../game/engine';
+import { BATTLE_HEIGHT, BATTLE_WIDTH, HEIGHT, WIDTH } from '../game/engine';
 import { PLACE_HEIGHT, PLACE_WIDTH } from '../game/place';
 import { TowerRenderer } from '../game/renderer';
 import { prefersReducedMotion } from './hooks';
@@ -9,7 +9,7 @@ const TURN_EVERY = 4500;
 const TOWERS = {
     classic: { size: { width: WIDTH, height: HEIGHT }, build: () => buildDemoGrid() },
     place: { size: { width: PLACE_WIDTH, height: PLACE_HEIGHT }, build: buildPlaceDemo },
-    battle: { size: { width: BATTLE_WIDTH, height: HEIGHT }, build: () => buildDemoGrid({ battle: true }) },
+    battle: { size: { width: BATTLE_WIDTH, height: BATTLE_HEIGHT }, build: () => buildDemoGrid({ battle: true }) },
 };
 
 /** Башня выбранного режима в меню: время от времени сама поворачивается, и её можно крутить пальцем. */

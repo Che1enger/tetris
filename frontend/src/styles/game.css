@@ -313,15 +313,31 @@
     background: var(--sun);
 }
 
+/*
+ * Указатель шириной во всю линейку: его сдвиг в процентах не заставляет браузер
+ * пересчитывать вёрстку. Дорожка прячет ту часть, что уезжает за край.
+ */
+.ruler__lane {
+    position: absolute;
+    inset: -11px -6px auto;
+    height: 9px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
 .ruler__pointer {
     position: absolute;
-    top: -11px;
-    left: 0;
-    z-index: 1;
+    inset: 0 6px;
+    will-change: transform;
+}
+
+.ruler__pointer::before {
+    position: absolute;
+    left: -6px;
     border: solid transparent;
     border-width: 9px 6px 0;
     border-top-color: var(--ink);
-    transform: translateX(-50%);
+    content: '';
 }
 
 /* Слева двигаем фигуру, справа ставим. Между группами просвет, чтобы палец не соскользнул. */
