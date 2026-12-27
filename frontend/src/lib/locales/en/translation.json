@@ -30,10 +30,10 @@
     "close": "Got it",
     "classic": {
       "rule1": "The tower has four sides. A row disappears only when it is filled all the way around.",
-      "rule2": "Push a piece past the edge and it moves to the next side.",
-      "rule3": "The ruler shows the ring closest to done. Grey ticks are holes, and the pointer is your piece.",
-      "touch": "Drag to move, tap to rotate, swipe down to drop.",
-      "keyboard": "Arrow keys move and rotate, space drops, P pauses. G fills a row on the side in front of you."
+      "rule2": "Push a piece past the edge and it moves to the next side. The ruler shows the ring closest to done.",
+      "rule3": "Stuck? Fill row drops random pieces into the lowest row on this side. Each ring gives you one more.",
+      "touch": "Drag to move, tap to rotate, swipe down to place.",
+      "keyboard": "Arrow keys move and rotate, space places, G fills a row, P pauses."
     },
     "place": {
       "rule1": "Drag any of the three pieces onto the tower. A piece can bend around a corner.",
@@ -56,7 +56,6 @@
     "resume": "Resume",
     "restart": "Start over",
     "newBest": "New best score",
-    "assisted": "You filled rows with G, so this game does not count as a record.",
     "playAgain": "Play again",
     "rings_one": "{{count}} ring closed",
     "rings_other": "{{count}} rings closed",
@@ -66,7 +65,10 @@
     "left": "Left",
     "right": "Right",
     "down": "Down",
-    "drop": "Drop",
+    "drop": "Place",
+    "fill": "Fill row",
+    "fillLeft_one": "Fill a row, {{count}} left",
+    "fillLeft_other": "Fill a row, {{count}} left",
     "rotate": "Rotate",
     "noWebgl": "This device can't show 3D graphics. Turn on hardware acceleration in the browser settings or try another browser.",
     "best": "Best {{score}}",

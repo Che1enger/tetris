@@ -189,6 +189,19 @@
     border-top-color: var(--sun);
 }
 
+/* Ряд на одной грани — маленькая награда по пути к кольцу */
+.cheer--small {
+    padding: 4px 11px 5px;
+}
+
+.cheer--small::after {
+    border-width: 14px 8px 0 2px;
+}
+
+.cheer--small strong {
+    font-size: 1.1rem;
+}
+
 .cheer strong {
     font-size: 1.7rem;
     font-weight: 700;
@@ -318,52 +331,144 @@
     transform: translateX(-50%);
 }
 
-/* Три группы под большие пальцы: опустить | сдвинуть | повернуть */
+/* Слева двигаем фигуру, справа ставим. Между группами просвет, чтобы палец не соскользнул. */
 .controls {
+    --tall: clamp(52px, 9.5vh, 68px);
+    --short: clamp(44px, 7vh, 52px);
     display: grid;
-    grid-template-columns: 0.9fr 0.9fr 6px 1.25fr 1.25fr 6px 1.45fr;
-    gap: 5px;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 16px;
 }
 
-.control--left {
-    grid-column: 4;
+.controls__pad {
+    display: grid;
+    grid-template: var(--tall) var(--short) / 1fr 1.15fr 1fr;
+    gap: 6px;
 }
 
-.control--rotate {
-    grid-column: 7;
+.controls__place {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .control {
+    position: relative;
     display: grid;
     place-items: center;
-    height: 64px;
-    border-radius: var(--radius);
-    background: var(--stone);
+    place-content: center;
+    padding-bottom: 4px;
     touch-action: none;
 }
 
-.control:active {
-    background: var(--stone-press);
+.control.is-pressed {
+    padding: 2px 0 0;
 }
 
-/* Сброс выглядит иначе: контур вместо заливки */
-.control--drop {
-    background: none;
-    box-shadow: inset 0 0 0 1.5px var(--tick);
-}
-
-.control--rotate {
-    background: var(--go);
-    color: var(--on-color);
-}
-
-.control--rotate:active {
-    background: var(--go-press);
+/* Промежутки между соседними кнопками тоже нажимаются */
+.control::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
 }
 
 .control .icon {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+    stroke-width: 2.3;
+}
+
+.control--left,
+.control--right {
+    grid-row: 1 / -1;
+}
+
+.control--rotate,
+.control--down {
+    grid-column: 2;
+}
+
+.control--right {
+    grid-column: 3;
+}
+
+/* Поворот нажимают чаще всего: он крупнее и темнее соседей, его видно боковым зрением */
+.control--rotate {
+    --face: var(--strong);
+    --face-press: var(--strong-press);
+    --edge: var(--strong-edge);
+    --light: var(--strong-shine);
+    color: var(--on-strong);
+}
+
+.control--down .icon {
+    width: 26px;
+    height: 26px;
+}
+
+.control__label {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.control--drop {
+    flex: 1;
+    gap: 1px;
+    color: var(--on-color);
+}
+
+.control--drop .icon {
+    width: 26px;
+    height: 26px;
+}
+
+.control--drop .control__label {
+    font-size: clamp(0.85rem, 4.1vw, 1rem);
+    font-weight: 700;
+}
+
+.control--fill {
+    gap: 5px;
+    height: var(--short);
+}
+
+/* Заливки кончились: кнопка лежит плоско, пока кольцо не вернёт заряд */
+.control--fill[aria-disabled='true'] {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--line);
+    color: var(--muted);
+}
+
+/* Сколько раз ещё можно залить ряд: заряды — такие же блоки */
+.charges {
+    display: flex;
+    gap: 3px;
+}
+
+.charges i {
+    width: 17px;
+    height: 9px;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1.5px var(--tick);
+}
+
+.charges i.is-full {
+    background: var(--sun);
+    box-shadow: inset 0 -2px 0 #c98f00, inset 0 1px 0 var(--color-shine);
+    animation: charge 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes charge {
+    from {
+        transform: translateY(-9px) scale(1.5);
+    }
+}
+
+.control__key {
+    display: none;
 }
 
 /* Лоток «Расстановки» */
@@ -444,25 +549,60 @@
 
 @media (hover: hover) and (pointer: fine) {
     .controls {
+        display: block;
+    }
+
+    .controls__pad,
+    .control--drop {
         display: none;
+    }
+
+    .control--fill {
+        grid-auto-flow: column;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+    }
+
+    .control__key {
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1.5px var(--tick);
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        font-weight: 600;
     }
 }
 
 /* Телефон на боку: панели уходят по сторонам, башня занимает всю высоту. */
 @media (orientation: landscape) and (max-height: 560px) {
     .game {
+        --panel: clamp(184px, 29vw, 246px);
         display: grid;
-        grid-template-columns: 240px minmax(0, 1fr) 250px;
+        grid-template-columns: var(--panel) minmax(0, 1fr) var(--panel);
         column-gap: 8px;
     }
 
     .hud {
         flex-wrap: wrap;
-        row-gap: 14px;
+        row-gap: 10px;
     }
 
-    .hud__score {
-        flex-basis: 130px;
+    .hud__next {
+        order: 1;
+    }
+
+    .hud > .strip {
+        flex-basis: 100%;
+        order: 2;
+    }
+
+    .ruler__labels {
+        font-size: clamp(0.66rem, 1.9vw, 0.8rem);
+        white-space: nowrap;
     }
 
     .stage {
@@ -473,22 +613,22 @@
         align-self: end;
     }
 
+    /* Как на геймпаде: двигаем левой рукой, ставим правой */
     .controls {
-        grid-template-columns: 1fr 1fr;
+        --tall: 62px;
+        --short: 46px;
+        display: block;
     }
 
-    .control--left {
-        grid-column: 1;
+    .controls__pad {
+        position: fixed;
+        bottom: calc(var(--safe-bottom) + 12px);
+        left: calc(max(env(safe-area-inset-left), 0px) + 12px);
+        width: calc(var(--panel) - 24px);
     }
 
-    .control--drop,
-    .control--down {
-        height: 52px;
-        margin-bottom: 9px;
-    }
-
-    .control--rotate {
-        grid-column: 1 / -1;
+    .controls__place {
+        height: calc(var(--tall) + var(--short) + 28px);
     }
 
     .slot {

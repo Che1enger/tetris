@@ -1,13 +1,49 @@
-/* Кнопки: прямоугольные плашки с моноширинной подписью. Зелёная — главное действие экрана. */
+/*
+ * Все кнопки — блоки, как на башне: светлая грань сверху, тёмная снизу. Нажатая проседает.
+ * Грани нарисованы внутри, поэтому размер и зона нажатия не меняются.
+ */
+.button,
+.control {
+    --face: var(--stone);
+    --face-press: var(--stone-press);
+    --edge: var(--stone-edge);
+    --light: var(--shine);
+    border-radius: var(--radius-key);
+    background: var(--face);
+    box-shadow: inset 0 -4px 0 var(--edge), inset 0 1.5px 0 var(--light);
+    transition: box-shadow 0.12s, padding 0.12s, background-color 0.12s;
+}
+
+.button:active,
+.control.is-pressed {
+    background: var(--face-press);
+    box-shadow: inset 0 -1px 0 var(--edge), inset 0 2px 0 var(--edge);
+    transition-duration: 0s;
+}
+
+.button--primary,
+.control--drop {
+    --face: var(--go);
+    --face-press: var(--go-press);
+    --edge: var(--go-edge);
+    --light: var(--color-shine);
+}
+
+.button--danger {
+    --face: var(--rust);
+    --face-press: var(--rust-press);
+    --edge: var(--rust-edge);
+    --light: var(--color-shine);
+}
+
+/* Моноширинная подпись. Зелёная кнопка — главное действие экрана. */
 .button {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     min-height: 52px;
-    padding: 8px 16px;
-    border-radius: var(--radius);
-    background: var(--stone);
+    padding: 7px 16px 10px;
     color: var(--ink);
     font-family: var(--mono);
     font-size: 0.9rem;
@@ -20,29 +56,19 @@
 }
 
 .button:active {
-    background: var(--stone-press);
+    padding-block: 9px 8px;
 }
 
 .button--primary {
     min-height: 64px;
-    background: var(--go);
     color: var(--on-color);
     font-size: 1rem;
     font-weight: 600;
 }
 
-.button--primary:active {
-    background: var(--go-press);
-}
-
 .button--danger {
-    background: var(--rust);
     color: var(--on-color);
     font-weight: 600;
-}
-
-.button--danger:active {
-    background: #d8410f;
 }
 
 /* Редкое действие: видно, но не спорит с кнопками */
@@ -59,7 +85,7 @@
 .button--square {
     flex: none;
     width: 64px;
-    padding: 0;
+    padding-inline: 0;
 }
 
 .button:disabled {
@@ -91,12 +117,9 @@
 }
 
 @media (hover: hover) {
-    .button:hover {
-        background: var(--stone-press);
-    }
-
-    .button--primary:hover {
-        background: var(--go-press);
+    .button:hover,
+    .control:hover {
+        background: var(--face-press);
     }
 
     .icon-button:hover {
@@ -301,7 +324,7 @@
 
 .menu__start {
     display: flex;
-    gap: 2px;
+    gap: 6px;
 }
 
 @media (orientation: landscape) and (min-width: 640px) {

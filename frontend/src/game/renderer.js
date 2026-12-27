@@ -30,6 +30,10 @@ export const TILE_DEPTH = 0.55;
 export const QUARTER = Math.PI / 2;
 const FOV = 26;
 const CLEAR_TIME = 0.95;
+/** Заливка: сколько падает одна фигура, через сколько падает следующая и с какой высоты. */
+const POUR_FALL = 0.2;
+const POUR_EVERY = 0.07;
+const POUR_HEIGHT = 7;
 /** На сколько осколков разлетается клетка кольца и сколько колец взрывается за раз. */
 const SHARDS = 4;
 const MAX_ROWS = 4;
@@ -311,6 +315,24 @@ export class TowerRenderer {
         this.drawSettled();
     }
 
+    /** Заливка: фигуры по очереди падают в ряд слева направо. */
+    pour(grid, pieces) {
+        this.lockPiece(grid, pieces.flat(), 0);
+        if (this.reducedMotion) return;
+        this.flash.order = new Map(pieces.flatMap((cells, i) => cells.map(cell => [cell, i])));
+        this.flash.length = POUR_FALL + POUR_EVERY * (pieces.length - 1);
+        this.drawSettled();
+    }
+
+    /** Подсвечивает ряды, законченные на одной грани. */
+    flashRows({ side, rows }) {
+        for (const row of rows) {
+            const start = (side * this.rows + row) * this.columns;
+            for (let x = 0; x < this.columns; x++) this.flash?.cells.add(start + x);
+        }
+        if (this.flash) this.flash.length = 0.45;
+    }
+
     /** Снизу пришли серые ряды: башню подбрасывает, новые клетки вспыхивают. */
     rise(grid, rows) {
         const placed = [];
@@ -326,9 +348,10 @@ export class TowerRenderer {
     clearRings(grid, { rows, before }, falls = true) {
         this.after = grid.slice();
         this.grid.set(before);
-        this.flash = null;
+        const wait = this.flash?.order ? this.flash.length : 0; // сначала долетают фигуры заливки
+        if (!wait) this.flash = null;
         this.spinFrom = this.turn;
-        this.clearing = { rows, falls, spins: falls && !this.reducedMotion, time: 0 };
+        this.clearing = { rows, falls, spins: falls && !this.reducedMotion, time: 0, wait };
         this.dirty = true;
     }
 
@@ -354,7 +377,7 @@ export class TowerRenderer {
     animate(dt) {
         let moving = false;
         if (this.flash) {
-            this.flash.time += dt / 0.22;
+            this.flash.time += dt / (this.flash.length ?? 0.22);
             if (this.flash.time >= 1) this.flash = null;
             this.drawSettled();
         }
@@ -457,7 +480,9 @@ export class TowerRenderer {
                 for (let x = 0; x < columns; x++) {
                     const value = grid[start + x];
                     if (!value) continue;
-                    placeTile(settled, n, side, x + 0.5 - halfW, halfH - 0.5 - y - drop, tileZ);
+                    const lift = flash?.order?.has(start + x) ? this.pourLift(flash, flash.order.get(start + x)) : 0;
+                    if (lift === null) continue;
+                    placeTile(settled, n, side, x + 0.5 - halfW, halfH - 0.5 - y - drop + lift, tileZ);
                     color.copy(this.palette[value]);
                     // Готовый на своей грани ряд светлее: ему осталось сомкнуться по кругу.
                     if (hot || (full && this.view.markFullRows)) color.lerp(WHITE, 0.55);
@@ -471,9 +496,19 @@ export class TowerRenderer {
         this.dirty = true;
     }
 
+    /** На какой высоте сейчас фигура заливки; null — ещё не появилась. */
+    pourLift(flash, order) {
+        const t = clamp01((flash.time * flash.length - order * POUR_EVERY) / POUR_FALL);
+        return t === 0 ? null : (1 - t * t) * POUR_HEIGHT;
+    }
+
     /** По кольцу бежит вспышка, клетки разлетаются осколками. */
     animateClear(dt) {
         const c = this.clearing;
+        if (c.wait > 0) {
+            c.wait -= dt;
+            return;
+        }
         c.time += dt / (this.reducedMotion ? 0.35 : CLEAR_TIME);
         if (c.time >= 1) {
             if (c.spins) this.turn = this.turnTarget;

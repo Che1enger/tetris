@@ -14,7 +14,11 @@ export function saveBest(user, mode, score) {
     return true;
 }
 
-export const getSavedGame = (user, mode) => storage.getJSON(key('game', mode, user));
+/** Партии прежней версии, где ряды заполнялись без ограничений, не продолжаем: они обогнали бы честные рекорды. */
+export function getSavedGame(user, mode) {
+    const game = storage.getJSON(key('game', mode, user));
+    return game?.assisted ? null : game;
+}
 export const saveGame = (user, mode, state) => storage.setJSON(key('game', mode, user), state);
 export const clearSavedGame = (user, mode) => storage.remove(key('game', mode, user));
 
