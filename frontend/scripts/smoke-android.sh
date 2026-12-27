@@ -30,18 +30,20 @@ except tree.ParseError:
 for node in nodes:
     text = node.get("text") or node.get("content-desc") or ""
     if text.strip().lower() == wanted:
-        left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-        print((left + right) // 2, (top + bottom) // 2)
-        sys.exit()
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        # Пока шторка не выехала, у кнопки нулевой размер: нажатие ушло бы в угол экрана
+        if right > left and bottom > top:
+            print((left + right) // 2, (top + bottom) // 2)
+            sys.exit()
     if text.strip():
         seen.append(text.strip())
 sys.exit(" | ".join(seen))' "$1"
 }
 
-# Ждёт текст на экране до 40 секунд и делает снимок
+# Ждёт до 40 секунд, пока текст появится и перестанет двигаться, и делает снимок
 see() {
   local deadline=$((SECONDS + 40)) screen="$out/screen.txt"
-  until position=$(locate "$1" 2>"$screen"); do
+  until position=$(locate "$1" 2>"$screen") && [ "$position" = "$(locate "$1" 2>/dev/null)" ]; do
     [ $SECONDS -lt $deadline ] || {
       adb exec-out screencap -p >"$out/$2-нет.png"
       fail "Нет «$1» на экране. Видно: $(cat "$screen")"
