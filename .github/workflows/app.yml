@@ -40,17 +40,17 @@ jobs:
       - run: npm ci
       - run: npm run build:app
       - run: npx cap sync android
-      - name: Собрать APK
+      - name: Собрать APK # так же, как для магазина, только подписан тестовым ключом
         working-directory: frontend/android
-        run: ./gradlew assembleDebug --no-daemon --console=plain
+        run: ./gradlew assembleRelease --no-daemon --console=plain
       - uses: actions/upload-artifact@v6
         with:
-          name: tetris-android
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          name: towerloop-android
+          path: frontend/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - name: Запустить в эмуляторе
         timeout-minutes: 12
-        run: bash scripts/smoke-android.sh android/app/build/outputs/apk/debug/app-debug.apk screenshots
+        run: bash scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk screenshots
       - uses: actions/upload-artifact@v6
         if: always()
         with:

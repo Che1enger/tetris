@@ -16,11 +16,21 @@ export function haptic(kind) {
         .catch(ignore);
 }
 
-/** Часы и заряд должны читаться на фоне выбранной темы. */
-export function paintSystemBars(theme) {
+/**
+ * Часы сверху и системные кнопки снизу должны читаться на фоне экрана.
+ * @param {{ top: 'light' | 'dark', bottom: 'light' | 'dark' }} backgrounds
+ */
+export function paintSystemBars({ top, bottom }) {
     if (!isNative) return;
+    const style = background => (background === 'dark' ? 'DARK' : 'LIGHT');
     import('@capacitor/core')
-        .then(({ SystemBars }) => SystemBars.setStyle({ style: theme === 'dark' ? 'DARK' : 'LIGHT' }))
+        .then(async ({ Capacitor, SystemBars }) => {
+            await SystemBars.setStyle({ style: style(top), bar: 'StatusBar' });
+            // На iPhone нижней панели нет, а второй вызов перекрасил бы часы.
+            if (Capacitor.getPlatform() === 'android') {
+                await SystemBars.setStyle({ style: style(bottom), bar: 'NavigationBar' });
+            }
+        })
         .catch(ignore);
 }
 
@@ -34,6 +44,19 @@ export function onBack(handler) {
 }
 
 if (isNative) {
+    // Приложение не масштабируют щипком, в отличие от страницы сайта.
+    const viewport = document.querySelector('meta[name="viewport"]');
+    viewport.content += ', maximum-scale=1, user-scalable=no';
+
+    // Касание часов на iPhone прокручивает список наверх.
+    import('@capacitor/core')
+        .then(({ SystemBars }) =>
+            SystemBars.addListener('statusTap', () =>
+                document.querySelector('.screen')?.scrollTo({ top: 0, behavior: 'smooth' }),
+            ),
+        )
+        .catch(ignore);
+
     import('@capacitor/app')
         .then(({ App }) =>
             App.addListener('backButton', () => {

@@ -3,6 +3,8 @@
     --paper: #f0f1eb;
     --raised: #ffffff;
     --sheet: #f0f1eb;
+    --well: #e2e3dc;
+    --thumb: #ffffff;
     --stone: #d9d9d2;
     --stone-press: #c9c9c1;
     --stone-edge: #b4b4ab;
@@ -29,9 +31,11 @@
     --on-color: #121212;
 
     --mono: 'Geist Mono Variable', ui-monospace, monospace;
-    --slab: 'Bitter Variable', Georgia, serif;
-    --radius: 3px;
-    --radius-key: 7px;
+    /* Чем крупнее поверхность, тем круглее угол: миниатюра, кнопка, карточка, шторка */
+    --radius: 6px;
+    --radius-key: 14px;
+    --radius-card: 20px;
+    --radius-sheet: 30px;
 
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -44,12 +48,15 @@
     background: var(--paper);
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
 }
 
 [data-theme='dark'] {
     --paper: #121212;
     --raised: #1f1f1f;
-    --sheet: #1c1c1b;
+    --sheet: #1a1a19;
+    --well: #2b2b29;
+    --thumb: #4d4d49;
     --stone: #2b2b2a;
     --stone-press: #3a3a38;
     --stone-edge: #1b1b1a;
@@ -82,7 +89,20 @@ body {
     margin: 0;
     overflow: hidden;
     overscroll-behavior: none;
+    /* Приложение, а не страница: текст не выделяется, ссылки не показывают меню */
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+input {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+[hidden] {
+    display: none !important;
 }
 
 h1,
@@ -119,7 +139,10 @@ button {
     outline-offset: 3px;
 }
 
+/* Панель администратора — обычная страница сайта */
 .admin {
+    -webkit-user-select: text;
+    user-select: text;
     height: 100%;
     overflow-y: auto;
     background: #1a1a1a;

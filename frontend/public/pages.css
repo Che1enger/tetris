@@ -1,0 +1,154 @@
+:root {
+    color-scheme: light dark;
+    --paper: #f0f1eb;
+    --card: #ffffff;
+    --ink: #121212;
+    --muted: #63635e;
+    --line: #d9d9d2;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #121212;
+        --card: #1e1e1d;
+        --ink: #f4f4ef;
+        --muted: #a5a59e;
+        --line: #353533;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 1.0625rem/1.55 system-ui, sans-serif;
+}
+
+header {
+    background: #fcba00;
+    color: #121212;
+}
+
+header > div,
+main {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+header > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+header a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-right: auto;
+    color: inherit;
+    font-size: 1.25rem;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+header img {
+    width: 40px;
+    height: 40px;
+    border-radius: 24%;
+}
+
+header button {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+header button[aria-pressed='true'] {
+    background: #121212;
+    color: #fff;
+}
+
+main {
+    padding-block: 28px 64px;
+}
+
+h1 {
+    margin: 0 0 4px;
+    font-size: 2.1rem;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+}
+
+h2 {
+    margin: 36px 0 8px;
+    font-size: 1.3rem;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+}
+
+article > p:first-of-type {
+    color: var(--muted);
+}
+
+p,
+ul,
+ol {
+    margin: 0 0 12px;
+}
+
+ul,
+ol {
+    padding-left: 1.3em;
+}
+
+li {
+    margin-bottom: 6px;
+}
+
+a {
+    color: inherit;
+    text-underline-offset: 3px;
+}
+
+table {
+    width: 100%;
+    margin-bottom: 12px;
+    border-collapse: collapse;
+    border-radius: 18px;
+    background: var(--card);
+    overflow: hidden;
+}
+
+th,
+td {
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+tr:first-child > * {
+    border-top: 0;
+}
+
+th {
+    width: 38%;
+    font-weight: 650;
+}
+
+/* Без JavaScript видны обе версии текста */
+.js article:not(.is-shown) {
+    display: none;
+}

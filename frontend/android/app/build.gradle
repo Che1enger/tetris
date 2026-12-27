@@ -7,14 +7,19 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Версия для магазинов — из package.json, номер сборки задаёт .github/workflows/release.yml
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def buildNumber = (System.getenv('BUILD_NUMBER') ?: '1') as Integer
+def uploadKeystore = System.getenv('ANDROID_KEYSTORE_FILE')
+
 android {
     namespace = "com.che1enger.tower"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.che1enger.tower"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode buildNumber
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,16 +28,26 @@ android {
         }
     }
     signingConfigs {
-        // Общий тестовый ключ, чтобы новая тестовая сборка ставилась поверх старой. Для магазина нужен свой, секретный.
+        // Общий тестовый ключ, чтобы новая тестовая сборка ставилась поверх старой. Магазин его не примет.
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Ключ для Google Play. В репозитории его нет — см. store/README.md
+        if (uploadKeystore) {
+            upload {
+                storeFile file(uploadKeystore)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         release {
+            signingConfig uploadKeystore ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

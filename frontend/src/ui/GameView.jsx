@@ -110,7 +110,7 @@ const GameView = forwardRef((props, ref) => {
     if (failed) return <NoGraphics />;
 
     return (
-        <main className="game">
+        <main className="game pushed">
             <div className="game__top">
                 <Hud score={state.score} onPause={onPause}>
                     <SideStrip

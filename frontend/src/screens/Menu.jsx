@@ -1,70 +1,69 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { wakeBattleServer } from '../lib/battleServer';
 import { MODES } from '../lib/modes';
+import { haptic } from '../lib/native';
 import { clearSavedGame, getBest, getBlockColor, getLastMode, getSavedGame, setLastMode } from '../lib/progress';
-import { storage } from '../lib/storage';
 import Dialog from '../ui/Dialog';
 import Icon from '../ui/Icon';
 import Logo from '../ui/Logo';
 import ModeArt from '../ui/ModeArt';
+import { useTopColor } from '../ui/hooks';
 
 const MenuTower = lazy(() => import('../ui/MenuTower'));
 
-const Menu = () => {
+/** Главный экран: башня на цвете режима, снизу панель с выбором режима и кнопкой «Играть». */
+const Menu = ({ active }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const navigate = useNavigate();
     const [mode, setMode] = useState(getLastMode);
     const [choosing, setChoosing] = useState(false);
-    const [placeIsNew, setPlaceIsNew] = useState(() => !storage.get('helpSeen_place'));
 
-    const { id, path } = mode;
+    // Партия сохраняется, когда её экран закрылся, то есть уже после первой отрисовки меню. Поэтому читаем её ещё раз.
+    const [, reread] = useReducer(count => count + 1, 0);
+    useEffect(reread, [reread]);
+
+    const { id, path, color } = mode;
+    useTopColor(color, active);
     const saved = id === 'battle' ? null : getSavedGame(user, id);
     const best = id === 'battle' ? 0 : getBest(user, id);
     const target = id === 'battle' && !user ? `/login?next=${path}` : path;
     const action = id === 'battle' ? (user ? 'menu.findOpponent' : 'menu.signInToBattle') : saved ? 'menu.continue' : 'menu.play';
 
     // Будим сервер битв заранее, чтобы игрок меньше ждал.
-    const battleAhead = id === 'battle' && Boolean(user);
+    const battleAhead = active && id === 'battle' && Boolean(user);
     useEffect(() => {
         if (battleAhead) wakeBattleServer().catch(() => {});
     }, [battleAhead]);
 
     const choose = next => {
+        if (next.id !== id) haptic('LIGHT');
         setMode(next);
         setLastMode(next.id);
-        if (next.id === 'place') setPlaceIsNew(false);
     };
 
     return (
-        <main className="menu">
-            <header className="menu__header">
-                <Logo />
-                <Link className="icon-button" to="/leaderboard" aria-label={t('menu.leaderboard')}>
-                    <Icon name="ranking" />
-                </Link>
-                <Link className="icon-button" to="/profile" aria-label={user ? t('menu.profile') : t('menu.settings')}>
-                    <Icon name={user ? 'person' : 'settings'} />
-                </Link>
-            </header>
-            <div className={`menu__picture menu__picture--${id}`}>
-                <Suspense fallback={null}>
-                    <MenuTower mode={id} blockColor={getBlockColor(user)} />
-                </Suspense>
-            </div>
-            <div className="menu__panel">
-                <div className="menu__about">
-                    <p>{t(`modes.${id}.about`)}</p>
+        <main className="home" hidden={!active} style={{ '--mode': color }}>
+            <div className="home__stage">
+                <div className="home__tower">
+                    <Suspense fallback={null}>
+                        <MenuTower mode={id} blockColor={getBlockColor(user)} />
+                    </Suspense>
+                </div>
+                <header className="home__top">
+                    <Logo />
                     {best > 0 && (
-                        <p className="menu__best">
-                            <span>{t('menu.best')}</span>
-                            <strong>{best}</strong>
+                        <p className="home__best" aria-label={`${t('menu.best')}: ${best}`}>
+                            <Icon name="trophy" />
+                            {best}
                         </p>
                     )}
-                </div>
+                </header>
+            </div>
+            <section className="home__sheet">
                 <div className="modes" role="group" aria-label={t('menu.modes')}>
                     {MODES.map(item => (
                         <button
@@ -75,29 +74,27 @@ const Menu = () => {
                         >
                             <ModeArt mode={item.id} />
                             <span>{t(`modes.${item.id}.name`)}</span>
-                            {item.id === 'place' && placeIsNew && id !== 'place' && (
-                                <em className="bubble">{t('menu.new')}</em>
-                            )}
                         </button>
                     ))}
                 </div>
-                <div className="menu__start">
-                    <Link className="button button--primary" to={target}>
+                <p className="home__about">{t(`modes.${id}.about`)}</p>
+                <div className="home__start">
+                    <Link className="button button--primary" to={target} draggable="false">
                         {t(action)}
                     </Link>
                     {saved && (
                         <button
-                            className="button button--primary button--square"
+                            className="button button--square"
                             onClick={() => setChoosing(true)}
-                            aria-label={t('menu.more')}
+                            aria-label={t('menu.startOver')}
                         >
-                            <Icon name="chevron" />
+                            <Icon name="restart" />
                         </button>
                     )}
                 </div>
-            </div>
+            </section>
             {choosing && (
-                <Dialog title={t(`modes.${id}.name`)} onClose={() => setChoosing(false)}>
+                <Dialog title={t('menu.startOverTitle')} onClose={() => setChoosing(false)}>
                     <p className="dialog__text">{t('menu.unfinished', { score: saved?.score ?? 0 })}</p>
                     <Link className="button button--primary" to={path}>
                         {t('menu.continue')}

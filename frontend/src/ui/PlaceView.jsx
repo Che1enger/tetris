@@ -91,7 +91,7 @@ const PlaceView = forwardRef(({ blockColor, saved, best, onChange, onPause, chil
 
     const heldShape = SHAPES[state.tray[held] || 0];
     return (
-        <main className="game game--place">
+        <main className="game game--place pushed">
             <div className="game__top">
                 <Hud score={state.score} onPause={onPause}>
                     <SideStrip

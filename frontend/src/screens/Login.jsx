@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { MODES } from '../lib/modes';
-import ModeArt from '../ui/ModeArt';
 import ScreenHeader from '../ui/ScreenHeader';
 import Segmented from '../ui/Segmented';
 
@@ -93,13 +91,8 @@ const Login = () => {
     const title = t(isRegister ? 'auth.register' : 'auth.login');
     const invalid = error?.field;
     return (
-        <main className="screen">
-            <ScreenHeader title={t('auth.title')} />
-            <div className="picture">
-                {MODES.map(mode => (
-                    <ModeArt key={mode.id} mode={mode.id} />
-                ))}
-            </div>
+        <main className="screen pushed">
+            <ScreenHeader title={t('auth.title')} back />
             <p className="screen__text">{t('auth.why')}</p>
             <Segmented
                 label={t('auth.title')}

@@ -6,7 +6,7 @@ const Hud = ({ score, onPause, children }) => {
     const { t } = useTranslation();
     return (
         <header className="hud">
-            <button className="icon-button" onClick={onPause} aria-label={t('game.pause')}>
+            <button className="icon-button icon-button--key" onClick={onPause} aria-label={t('game.pause')}>
                 <Icon name="pause" />
             </button>
             <div className="hud__score">

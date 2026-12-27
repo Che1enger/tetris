@@ -7,9 +7,11 @@ import { SWATCHES, createPalette } from '../game/palette';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getBlockColor, setBlockColor } from '../lib/progress';
+import { APP_VERSION, PRIVACY_URL, SUPPORT_URL } from '../lib/config';
 import { getThemeChoice, setThemeChoice } from '../lib/theme';
 import { useApi } from '../lib/useApi';
 import Dialog from '../ui/Dialog';
+import { Group, Row } from '../ui/Group';
 import Icon from '../ui/Icon';
 import LoadState from '../ui/LoadState';
 import PiecePreview from '../ui/PiecePreview';
@@ -39,8 +41,8 @@ const BlockColor = ({ user }) => {
 
     const isCustom = Boolean(color) && !SWATCHES.includes(color);
     return (
-        <section className="setting">
-            <h2>{t('profile.blocks')}</h2>
+        <div className="row row--stack">
+            <span className="row__label">{t('profile.blocks')}</span>
             <div className="blocks-preview">
                 {TYPES.map(type => (
                     <PiecePreview key={type} type={type} palette={palette} />
@@ -73,7 +75,7 @@ const BlockColor = ({ user }) => {
                     />
                 </label>
             </div>
-        </section>
+        </div>
     );
 };
 
@@ -82,10 +84,10 @@ const Settings = ({ user }) => {
     const [theme, setTheme] = useState(getThemeChoice);
     const [muted, setMutedState] = useState(isMuted);
     return (
-        <>
+        <Group title={t('profile.settings')}>
             <BlockColor user={user} />
-            <section className="setting">
-                <h2>{t('profile.theme')}</h2>
+            <div className="row row--stack">
+                <span className="row__label">{t('profile.theme')}</span>
                 <Segmented
                     label={t('profile.theme')}
                     value={theme}
@@ -95,9 +97,9 @@ const Settings = ({ user }) => {
                     }}
                     options={['auto', 'light', 'dark'].map(choice => [choice, t(`profile.themes.${choice}`)])}
                 />
-            </section>
-            <section className="setting">
-                <h2>{t('profile.language')}</h2>
+            </div>
+            <div className="row row--stack">
+                <span className="row__label">{t('profile.language')}</span>
                 <Segmented
                     label={t('profile.language')}
                     value={i18n.language}
@@ -107,9 +109,9 @@ const Settings = ({ user }) => {
                         ['uk', 'Українська'],
                     ]}
                 />
-            </section>
-            <label className="setting setting--row">
-                <span>{t('profile.sound')}</span>
+            </div>
+            <label className="row">
+                <span className="row__label">{t('profile.sound')}</span>
                 <input
                     type="checkbox"
                     className="switch"
@@ -120,7 +122,7 @@ const Settings = ({ user }) => {
                     }}
                 />
             </label>
-        </>
+        </Group>
     );
 };
 
@@ -146,28 +148,46 @@ const Account = () => {
                 </dl>
             </LoadState>
             {!profile.error && (
-                <section className="setting">
-                    <h2>{t('profile.history')}</h2>
+                <Group title={t('profile.history')}>
                     <LoadState request={history}>
                         {history.data?.matches?.length ? (
-                            <ul className="history">
-                                {history.data.matches.map((match, i) => {
-                                    const [title, outcome] = describeMatch(match, t);
-                                    return (
-                                        <li key={i}>
-                                            <span>{title}</span>
-                                            <strong>{outcome}</strong>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                            history.data.matches.map((match, i) => {
+                                const [title, outcome] = describeMatch(match, t);
+                                return <Row key={i} label={title} value={outcome} />;
+                            })
                         ) : (
-                            <p className="screen__text">{t('profile.noGames')}</p>
+                            <p className="row row--note">{t('profile.noGames')}</p>
                         )}
                     </LoadState>
-                </section>
+                </Group>
             )}
         </>
+    );
+};
+
+/** Кто играет: ник или приглашение войти. */
+const Player = ({ user }) => {
+    const { t } = useTranslation();
+    if (user) {
+        return (
+            <section className="player">
+                <span className="player__block" aria-hidden="true">
+                    {[...user.username][0].toUpperCase()}
+                </span>
+                <h2 className="player__name">{user.username}</h2>
+            </section>
+        );
+    }
+    return (
+        <section className="invite">
+            <span className="player__block player__block--guest" aria-hidden="true">
+                <Icon name="person" />
+            </span>
+            <p>{t('auth.why')}</p>
+            <Link className="button button--primary" to="/login?next=/profile" draggable="false">
+                {t('auth.login')}
+            </Link>
+        </section>
     );
 };
 
@@ -220,32 +240,26 @@ const DeleteAccount = ({ onClose }) => {
 };
 
 const Profile = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const { user, logout } = useAuth();
     const [deleting, setDeleting] = useState(false);
 
     return (
         <main className="screen">
-            <ScreenHeader title={user ? user.username : t('profile.settings')} />
+            <ScreenHeader title={t('tabs.profile')} />
+            <Player user={user} />
             {user && <Account />}
             <Settings key={user?.id} user={user} />
-            {user ? (
-                <>
-                    <button className="button" onClick={logout}>
-                        {t('profile.logout')}
-                    </button>
-                    <button className="link-button" onClick={() => setDeleting(true)}>
-                        {t('profile.delete')}
-                    </button>
-                </>
-            ) : (
-                <section className="setting">
-                    <h2>{t('profile.account')}</h2>
-                    <p className="screen__text">{t('auth.why')}</p>
-                    <Link className="button button--primary" to="/login?next=/profile">
-                        {t('auth.login')}
-                    </Link>
-                </section>
+            <Group title={t('profile.about')}>
+                <Row label={t('profile.support')} href={`${SUPPORT_URL}?lang=${i18n.language}`} />
+                <Row label={t('profile.privacy')} href={`${PRIVACY_URL}?lang=${i18n.language}`} />
+                <Row label={t('profile.version')} value={APP_VERSION} />
+            </Group>
+            {user && (
+                <Group>
+                    <Row label={t('profile.logout')} onClick={logout} />
+                    <Row label={t('profile.delete')} onClick={() => setDeleting(true)} danger />
+                </Group>
             )}
             {user && deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
         </main>
