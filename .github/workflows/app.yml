@@ -43,14 +43,15 @@ jobs:
       - name: Собрать APK
         working-directory: frontend/android
         run: ./gradlew assembleDebug --no-daemon --console=plain
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: tetris-android
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Запустить в эмуляторе
+        timeout-minutes: 12
         run: bash scripts/smoke-android.sh android/app/build/outputs/apk/debug/app-debug.apk screenshots
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: screenshots-android
@@ -81,8 +82,9 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO
       - name: Запустить в симуляторе
+        timeout-minutes: 12
         run: bash scripts/smoke-ios.sh build-ios/Build/Products/Debug-iphonesimulator/App.app screenshots
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: screenshots-ios
