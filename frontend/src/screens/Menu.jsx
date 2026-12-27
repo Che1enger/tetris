@@ -2,9 +2,13 @@ import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { APP_NAME } from '../lib/config';
-import { clearSavedGame, getBest, getBlockColor, getSavedGame } from '../lib/progress';
-import { useSky } from '../ui/hooks';
+import { MODES } from '../lib/modes';
+import { clearSavedGame, getBest, getBlockColor, getLastMode, getSavedGame, setLastMode } from '../lib/progress';
+import { storage } from '../lib/storage';
+import Dialog from '../ui/Dialog';
+import Icon from '../ui/Icon';
+import Logo from '../ui/Logo';
+import ModeArt from '../ui/ModeArt';
 
 const MenuTower = lazy(() => import('../ui/MenuTower'));
 
@@ -12,48 +16,96 @@ const Menu = () => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const navigate = useNavigate();
-    const [side, setSide] = useState(0);
-    useSky(side);
+    const [mode, setMode] = useState(getLastMode);
+    const [choosing, setChoosing] = useState(false);
+    const [placeIsNew, setPlaceIsNew] = useState(() => !storage.get('helpSeen_place'));
 
-    const best = getBest(user);
-    const hasSaved = Boolean(getSavedGame(user));
-    const startNew = () => {
-        clearSavedGame(user);
-        navigate('/game/single');
+    const { id, path } = mode;
+    const saved = id === 'battle' ? null : getSavedGame(user, id);
+    const best = id === 'battle' ? 0 : getBest(user, id);
+    const target = id === 'battle' && !user ? `/login?next=${path}` : path;
+    const action = id === 'battle' ? (user ? 'menu.findOpponent' : 'menu.signInToBattle') : saved ? 'menu.continue' : 'menu.play';
+
+    const choose = next => {
+        setMode(next);
+        setLastMode(next.id);
+        if (next.id === 'place') setPlaceIsNew(false);
     };
 
     return (
         <main className="menu">
             <header className="menu__header">
-                <h1 className="menu__title">{APP_NAME}</h1>
-                {best > 0 && <p className="menu__best">{t('menu.best', { score: best })}</p>}
+                <Logo />
+                <Link className="icon-button" to="/leaderboard" aria-label={t('menu.leaderboard')}>
+                    <Icon name="ranking" />
+                </Link>
+                <Link className="icon-button" to="/profile" aria-label={user ? t('menu.profile') : t('menu.settings')}>
+                    <Icon name={user ? 'person' : 'settings'} />
+                </Link>
             </header>
-            <div className="menu__tower">
+            <div className={`menu__picture menu__picture--${id}`}>
                 <Suspense fallback={null}>
-                    <MenuTower blockColor={getBlockColor(user)} onTurn={setSide} />
+                    <MenuTower mode={id} blockColor={getBlockColor(user)} />
                 </Suspense>
             </div>
-            <nav className="menu__actions">
-                <Link className="button button--primary" to="/game/single">
-                    {t(hasSaved ? 'menu.continue' : 'menu.play')}
-                </Link>
-                {hasSaved && (
-                    <button className="button" onClick={startNew}>
-                        {t('menu.newGame')}
-                    </button>
-                )}
-                <Link className="button" to={user ? '/game/network' : '/login?next=/game/network'}>
-                    {t('menu.online')}
-                </Link>
-                <div className="menu__row">
-                    <Link className="button" to="/leaderboard">
-                        {t('menu.leaderboard')}
-                    </Link>
-                    <Link className="button" to="/profile">
-                        {user ? user.username : t('menu.settings')}
-                    </Link>
+            <div className="menu__panel">
+                <div className="menu__about">
+                    <p>{t(`modes.${id}.about`)}</p>
+                    {best > 0 && (
+                        <p className="menu__best">
+                            <span>{t('menu.best')}</span>
+                            <strong>{best}</strong>
+                        </p>
+                    )}
                 </div>
-            </nav>
+                <div className="modes" role="group" aria-label={t('menu.modes')}>
+                    {MODES.map(item => (
+                        <button
+                            key={item.id}
+                            className="mode"
+                            aria-pressed={item.id === id}
+                            onClick={() => choose(item)}
+                        >
+                            <ModeArt mode={item.id} />
+                            <span>{t(`modes.${item.id}.name`)}</span>
+                            {item.id === 'place' && placeIsNew && id !== 'place' && (
+                                <em className="bubble">{t('menu.new')}</em>
+                            )}
+                        </button>
+                    ))}
+                </div>
+                <div className="menu__start">
+                    <Link className="button button--primary" to={target}>
+                        {t(action)}
+                    </Link>
+                    {saved && (
+                        <button
+                            className="button button--primary button--square"
+                            onClick={() => setChoosing(true)}
+                            aria-label={t('menu.more')}
+                        >
+                            <Icon name="chevron" />
+                        </button>
+                    )}
+                </div>
+            </div>
+            {choosing && (
+                <Dialog title={t(`modes.${id}.name`)} onClose={() => setChoosing(false)}>
+                    <p className="dialog__text">{t('menu.unfinished', { score: saved?.score ?? 0 })}</p>
+                    <Link className="button button--primary" to={path}>
+                        {t('menu.continue')}
+                    </Link>
+                    <button
+                        className="button"
+                        onClick={() => {
+                            clearSavedGame(user, id);
+                            navigate(path);
+                        }}
+                    >
+                        {t('menu.startOver')}
+                    </button>
+                </Dialog>
+            )}
         </main>
     );
 };

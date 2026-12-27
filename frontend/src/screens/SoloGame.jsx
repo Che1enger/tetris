@@ -4,30 +4,36 @@ import { useNavigate } from 'react-router-dom';
 import { isMuted, setMuted } from '../game/feedback';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { clearSavedGame, getBlockColor, getSavedGame, saveBest, saveGame } from '../lib/progress';
+import { clearSavedGame, getBest, getBlockColor, getSavedGame, saveBest, saveGame } from '../lib/progress';
 import { storage } from '../lib/storage';
 import Dialog from '../ui/Dialog';
 import GameView from '../ui/GameView';
 import Help from '../ui/Help';
+import PlaceView from '../ui/PlaceView';
 
 /** Рекорд и запись о партии. Сбой сети не мешает играть: рекорд уже сохранён на устройстве. */
-async function submitResult(score) {
+async function submitResult(mode, score) {
     try {
-        await api('/score/update', { score });
-        await api('/games', { score, isMultiplayer: false });
+        await api('/score/update', { score, mode });
+        await api('/games', { score, mode, isMultiplayer: false });
     } catch (error) {
         console.warn('Результат не отправлен на сервер:', error.message);
     }
 }
 
-const SoloGame = () => {
+const VIEWS = { classic: GameView, place: PlaceView };
+const HELP_SEEN = { classic: 'helpSeen', place: 'helpSeen_place' };
+
+/** Одиночная партия: пауза, сохранение, правила и итог. Режим — 'classic' или 'place'. */
+const SoloGame = ({ mode }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const navigate = useNavigate();
     const session = useRef(null);
-    const [saved] = useState(() => getSavedGame(user));
+    const [saved] = useState(() => getSavedGame(user, mode));
+    const [best, setBest] = useState(() => getBest(user, mode));
     // help | playing | paused | over
-    const [phase, setPhase] = useState(() => (storage.get('helpSeen') ? 'playing' : 'help'));
+    const [phase, setPhase] = useState(() => (storage.get(HELP_SEEN[mode]) ? 'playing' : 'help'));
     const [helpFromPause, setHelpFromPause] = useState(false);
     const [muted, setMutedState] = useState(isMuted);
     const [result, setResult] = useState(null);
@@ -41,7 +47,8 @@ const SoloGame = () => {
     useEffect(() => {
         const keep = () => {
             const engine = session.current?.engine;
-            if (engine && !engine.over && engine.grid.some(Boolean)) saveGame(user, engine.save());
+            const started = engine && (engine.score > 0 || engine.grid.some(Boolean));
+            if (started && !engine.over) saveGame(user, mode, engine.save());
         };
         const onHide = () => {
             if (!document.hidden) return;
@@ -55,32 +62,33 @@ const SoloGame = () => {
             window.removeEventListener('pagehide', keep);
             keep();
         };
-    }, [user]);
+    }, [user, mode]);
 
     const handleChange = useCallback(
         state => {
             if (!state.over) return;
-            clearSavedGame(user);
+            clearSavedGame(user, mode);
             const { score, rings, assisted } = state;
-            const isRecord = !assisted && saveBest(user, score);
+            const isRecord = !assisted && saveBest(user, mode, score);
             setResult({ score, rings, isRecord, assisted });
+            setBest(getBest(user, mode));
             setPhase('over');
-            if (user && score > 0 && !assisted) submitResult(score);
+            if (user && score > 0 && !assisted) submitResult(mode, score);
         },
-        [user],
+        [user, mode],
     );
 
     const togglePause = () =>
         setPhase(current => ({ playing: 'paused', paused: 'playing' })[current] ?? current);
 
     const closeHelp = () => {
-        storage.set('helpSeen', '1');
+        storage.set(HELP_SEEN[mode], '1');
         setPhase(helpFromPause ? 'paused' : 'playing');
         setHelpFromPause(false);
     };
 
     const restart = () => {
-        clearSavedGame(user);
+        clearSavedGame(user, mode);
         session.current.restart();
         setPhase('playing');
     };
@@ -90,45 +98,54 @@ const SoloGame = () => {
         setMutedState(!muted);
     };
 
+    const View = VIEWS[mode];
     return (
-        <GameView
+        <View
             ref={session}
             blockColor={getBlockColor(user)}
             saved={saved}
+            best={best}
             canFill
             onChange={handleChange}
             onPause={togglePause}
         >
-            {phase === 'help' && <Help onClose={closeHelp} action={t(helpFromPause ? 'help.close' : 'help.start')} />}
+            {phase === 'help' && (
+                <Help mode={mode} onClose={closeHelp} action={t(helpFromPause ? 'help.close' : 'help.start')} />
+            )}
             {phase === 'paused' && (
                 <Dialog title={t('game.paused')}>
                     <button className="button button--primary" onClick={togglePause}>
                         {t('game.resume')}
                     </button>
-                    <button className="button" onClick={restart}>
-                        {t('game.restart')}
-                    </button>
-                    <button
-                        className="button"
-                        onClick={() => {
-                            setHelpFromPause(true);
-                            setPhase('help');
-                        }}
-                    >
-                        {t('help.title')}
-                    </button>
-                    <button className="button" onClick={toggleSound}>
-                        {t(muted ? 'game.soundOn' : 'game.soundOff')}
-                    </button>
-                    <button className="button" onClick={() => navigate('/')}>
-                        {t('common.menu')}
-                    </button>
+                    <div className="dialog__grid">
+                        <button className="button" onClick={restart}>
+                            {t('game.restart')}
+                        </button>
+                        <button
+                            className="button"
+                            onClick={() => {
+                                setHelpFromPause(true);
+                                setPhase('help');
+                            }}
+                        >
+                            {t('help.title')}
+                        </button>
+                        <button className="button" onClick={toggleSound}>
+                            {t(muted ? 'game.soundOn' : 'game.soundOff')}
+                        </button>
+                        <button className="button" onClick={() => navigate('/')}>
+                            {t('common.menu')}
+                        </button>
+                    </div>
                 </Dialog>
             )}
             {phase === 'over' && (
-                <Dialog title={t(result.isRecord ? 'game.newBest' : 'game.over')}>
+                <Dialog title={t(result.isRecord ? 'game.newBest' : `game.over.${mode}`)}>
                     <p className="dialog__score">{result.score}</p>
-                    <p className="dialog__text">{t('game.rings', { count: result.rings })}</p>
+                    <p className="dialog__text">
+                        {t('game.rings', { count: result.rings })}
+                        {!result.isRecord && best > 0 && <span>{t('game.best', { score: best })}</span>}
+                    </p>
                     {result.assisted && <p className="dialog__text">{t('game.assisted')}</p>}
                     <button className="button button--primary" onClick={restart}>
                         {t('game.playAgain')}
@@ -138,7 +155,7 @@ const SoloGame = () => {
                     </button>
                 </Dialog>
             )}
-        </GameView>
+        </View>
     );
 };
 

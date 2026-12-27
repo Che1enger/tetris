@@ -1,19 +1,49 @@
+/* Палитра снята с нового Snapseed: бумага и тушь, а цвет достаётся действиям и блокам. */
 :root {
-    --ink: #1d2047;
-    --ink-deep: #14163a;
-    --text: #ffffff;
-    --glaze: #ffc53d;
-    --glaze-edge: #c98a10;
-    --veil: rgba(20, 22, 58, 0.5);
+    --paper: #f0f1eb;
+    --raised: #ffffff;
+    --sheet: #f0f1eb;
+    --stone: #d9d9d2;
+    --stone-press: #c6c6be;
+    --ink: #121212;
+    --muted: #66665f;
+    --line: #d3d4cc;
+    --tick: #a5a59d;
+    --go: #0ac267;
+    --go-press: #08a457;
+    --sun: #fcba00;
+    --rust: #f4511e;
+    /* Текст на зелёном, жёлтом и оранжевом: тёмный в обеих темах. */
+    --on-color: #121212;
+
+    --mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --slab: 'Bitter Variable', Georgia, serif;
+    --radius: 3px;
+
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    font-family: 'Rubik Variable', system-ui, sans-serif;
+
+    font-family: 'Geist Variable', system-ui, sans-serif;
     font-size: 16px;
     line-height: 1.45;
-    color: var(--text);
-    background: #2a2358;
+    color: var(--ink);
+    background: var(--paper);
+    color-scheme: light;
     -webkit-text-size-adjust: 100%;
+}
+
+[data-theme='dark'] {
+    --paper: #121212;
+    --raised: #1f1f1f;
+    --sheet: #1c1c1b;
+    --stone: #2b2b2a;
+    --stone-press: #3a3a38;
+    --ink: #f0f1eb;
+    --muted: #a0a098;
+    --line: #2e2e2d;
+    --tick: #62625d;
+    color-scheme: dark;
 }
 
 *,
@@ -57,54 +87,23 @@ input {
     color: inherit;
 }
 
+button {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
 :focus-visible {
-    outline: 3px solid #fff;
+    outline: 2px solid var(--ink);
     outline-offset: 3px;
-}
-
-/* Небо: утро, день, закат, ночь — по одному на каждую грань башни. */
-.sky,
-.sky i {
-    position: fixed;
-    inset: 0;
-}
-
-.sky {
-    z-index: -1;
-}
-
-.sky i {
-    opacity: 0;
-    transition: opacity 0.45s ease-out;
-}
-
-.sky i:nth-child(1) {
-    background: linear-gradient(#4b3f83, #a8597f 62%, #e89a86);
-}
-
-.sky i:nth-child(2) {
-    background: linear-gradient(#1d5a94, #2f86ad 58%, #7cc4bf);
-}
-
-.sky i:nth-child(3) {
-    background: linear-gradient(#5b2559, #b5483f 60%, #f19a45);
-}
-
-.sky i:nth-child(4) {
-    background: linear-gradient(#2b3785, #3d4aa0 60%, #7076bf);
-}
-
-[data-side='0'] .sky i:nth-child(1),
-[data-side='1'] .sky i:nth-child(2),
-[data-side='2'] .sky i:nth-child(3),
-[data-side='3'] .sky i:nth-child(4) {
-    opacity: 1;
 }
 
 .admin {
     height: 100%;
     overflow-y: auto;
     background: #1a1a1a;
+    color: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {

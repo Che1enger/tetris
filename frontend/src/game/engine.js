@@ -8,7 +8,8 @@
 export const WIDTH = 12;
 export const HEIGHT = 20;
 export const SIDES = 4;
-export const CELLS = WIDTH * HEIGHT * SIDES;
+/** Башня для битвы уже: кольцо замыкается чаще, и атаки идут одна за другой. */
+export const BATTLE_WIDTH = 8;
 
 const POINTS_PER_RING = 100;
 const START_INTERVAL = 1000;
@@ -17,6 +18,15 @@ const MIN_INTERVAL = 100;
 const SPEEDUP = 0.92;
 /** Сколько минимум фигура лежит на опоре, прежде чем закрепиться. */
 const LOCK_DELAY = 400;
+/** В битве падение ускоряется и само по себе, чтобы матч не тянулся бесконечно. */
+const BATTLE_LEVEL_TIME = 20000;
+/** Серые ряды, с которых начинается битва, и сколько их поднимается за один раз. */
+const BATTLE_ROWS = 4;
+const MAX_RISE = 4;
+/** Ширина просвета в сером ряду на каждой грани. */
+const GAP = 2;
+/** Значение клетки в серых рядах. */
+export const GREY = 8;
 /** Сдвиги, которые пробуем, если повороту мешает стена или блок. */
 const KICKS = [0, 1, -1, 2, -2];
 
@@ -51,40 +61,57 @@ export const PIECES = SHAPES.map(shape => {
     return { size, rotations };
 });
 
-export const cellIndex = (side, x, y) => (side * HEIGHT + y) * WIDTH + x;
-
 export class Engine {
     /**
      * @param {object} [options]
      * @param {() => number} [options.random] источник случайности (0..1)
      * @param {(name: string, data?: object) => void} [options.onEvent]
      *   move | rotate | turn | lock | fill | clear | spawn | over
+     *   в битве ещё attack | incoming | rise
+     * @param {boolean} [options.battle] правила битвы: кольца мешают сопернику
      */
-    constructor({ random = Math.random, onEvent = () => {} } = {}) {
+    constructor({ random = Math.random, onEvent = () => {}, battle = false } = {}) {
         this.random = random;
+        this.battle = battle;
+        this.width = battle ? BATTLE_WIDTH : WIDTH;
         this.emit = onEvent;
         this.reset();
     }
 
     reset() {
-        this.grid = new Uint8Array(CELLS);
+        this.grid = new Uint8Array(this.width * HEIGHT * SIDES);
         this.score = 0;
         this.rings = 0;
         this.over = false;
         /** Игрок заполнял ряды клавишей: такая партия не идёт в рекорды. */
         this.assisted = false;
         this.clock = 0;
+        /** Сколько времени идёт партия: от этого зависит скорость в битве. */
+        this.elapsed = 0;
+        /** Ряды от соперника, которые поднимут башню, когда закрепится фигура. */
+        this.pending = 0;
         this.next = this.randomType();
         this.piece = { type: 0, rot: 0, x: 0, y: 0, side: 0 };
+        if (this.battle) this.addGreyRows(BATTLE_ROWS);
         this.spawn();
+    }
+
+    /** Номер клетки в grid: грань за гранью, ряд за рядом. */
+    index(side, x, y) {
+        return (side * HEIGHT + y) * this.width + x;
     }
 
     randomType() {
         return 1 + Math.floor(this.random() * PIECE_TYPES);
     }
 
+    /** Скорость падения для показа игроку: 1, 2, 3… */
+    get speed() {
+        return 1 + this.rings + (this.battle ? Math.floor(this.elapsed / BATTLE_LEVEL_TIME) : 0);
+    }
+
     get interval() {
-        return Math.max(MIN_INTERVAL, START_INTERVAL * SPEEDUP ** this.rings);
+        return Math.max(MIN_INTERVAL, START_INTERVAL * SPEEDUP ** (this.speed - 1));
     }
 
     collides(x, y, side, rot) {
@@ -92,7 +119,7 @@ export class Engine {
         for (let i = 0; i < 8; i += 2) {
             const cx = x + cells[i];
             const cy = y + cells[i + 1];
-            if (cx < 0 || cx >= WIDTH || cy >= HEIGHT || this.grid[cellIndex(side, cx, cy)]) return true;
+            if (cx < 0 || cx >= this.width || cy >= HEIGHT || this.grid[this.index(side, cx, cy)]) return true;
         }
         return false;
     }
@@ -114,6 +141,7 @@ export class Engine {
     tick(ms) {
         if (this.over) return;
         this.clock += ms;
+        this.elapsed += ms;
         const limit = this.grounded ? Math.max(this.interval, LOCK_DELAY) : this.interval;
         if (this.clock >= limit) this.softDrop();
     }
@@ -178,17 +206,51 @@ export class Engine {
         const cells = PIECES[type].rotations[rot];
         const placed = [];
         for (let i = 0; i < 8; i += 2) {
-            const index = cellIndex(side, x + cells[i], y + cells[i + 1]);
+            const index = this.index(side, x + cells[i], y + cells[i + 1]);
             this.grid[index] = type;
             placed.push(index);
         }
         this.clock = 0;
         this.emit('lock', { distance, placed });
-        this.clearRings();
+        // Свои кольца сдерживают атаку: серые ряды поднимаются, только если кольца не было.
+        if (!this.clearRings() && this.pending && !this.rise()) return this.finish();
 
-        const top = cellIndex(side, 0, 0);
-        if (this.grid.subarray(top, top + WIDTH).some(Boolean)) this.finish();
+        const top = this.index(side, 0, 0);
+        if (this.grid.subarray(top, top + this.width).some(Boolean)) this.finish();
         else this.spawn();
+    }
+
+    /** Соперник замкнул кольца: столько же рядов ждут своей очереди под нашей башней. */
+    receive(rows) {
+        if (this.over || !(rows > 0)) return;
+        this.pending += Math.floor(rows);
+        this.emit('incoming', { pending: this.pending });
+    }
+
+    /** Поднимает башню на присланные ряды. @returns {boolean} поместилась ли она */
+    rise() {
+        const rows = Math.min(this.pending, MAX_RISE);
+        this.pending -= rows;
+        const fits = this.addGreyRows(rows);
+        this.emit('rise', { rows });
+        return fits;
+    }
+
+    /** Серые ряды снизу: на каждой грани просвет в две клетки, один и тот же для всей пачки. */
+    addGreyRows(rows) {
+        let fits = true;
+        for (let side = 0; side < SIDES; side++) {
+            const start = this.index(side, 0, 0);
+            const end = start + this.width * HEIGHT;
+            if (this.grid.subarray(start, start + rows * this.width).some(Boolean)) fits = false;
+            this.grid.copyWithin(start, start + rows * this.width, end);
+            this.grid.fill(GREY, end - rows * this.width, end);
+            const gap = Math.floor(this.random() * (this.width - GAP + 1));
+            for (let y = HEIGHT - rows; y < HEIGHT; y++) {
+                this.grid.fill(0, this.index(side, gap, y), this.index(side, gap, y) + GAP);
+            }
+        }
+        return fits;
     }
 
     /**
@@ -202,10 +264,10 @@ export class Engine {
         while (y > 0 && this.isRowFull(side, y)) y--;
         if (y === 0) return false;
 
-        const start = cellIndex(side, 0, y);
-        const before = this.grid.slice(start, start + WIDTH);
+        const start = this.index(side, 0, y);
+        const before = this.grid.slice(start, start + this.width);
         const placed = [];
-        for (let i = start; i < start + WIDTH; i++) {
+        for (let i = start; i < start + this.width; i++) {
             if (this.grid[i]) continue;
             this.grid[i] = type;
             placed.push(i);
@@ -236,8 +298,8 @@ export class Engine {
     }
 
     isRowFull(side, y) {
-        const start = cellIndex(side, 0, y);
-        for (let i = start; i < start + WIDTH; i++) if (!this.grid[i]) return false;
+        const start = this.index(side, 0, y);
+        for (let i = start; i < start + this.width; i++) if (!this.grid[i]) return false;
         return true;
     }
 
@@ -248,27 +310,46 @@ export class Engine {
             for (let side = 0; full && side < SIDES; side++) full = this.isRowFull(side, y);
             if (full) rows.push(y);
         }
-        if (!rows.length) return;
+        if (!rows.length) return 0;
 
         const before = this.grid.slice();
         // Сверху вниз: удаление верхнего ряда не сдвигает те, что ниже.
         for (const row of rows) {
             for (let side = 0; side < SIDES; side++) {
-                const start = cellIndex(side, 0, 0);
-                this.grid.copyWithin(start + WIDTH, start, start + row * WIDTH);
-                this.grid.fill(0, start, start + WIDTH);
+                const start = this.index(side, 0, 0);
+                this.grid.copyWithin(start + this.width, start, start + row * this.width);
+                this.grid.fill(0, start, start + this.width);
             }
         }
         this.rings += rows.length;
-        this.score += rows.length * POINTS_PER_RING;
-        this.emit('clear', { rows, before });
+        const points = rows.length * POINTS_PER_RING;
+        this.score += points;
+        this.emit('clear', { rows, before, points });
+        if (this.battle) this.attack(rows.length);
+        return rows.length;
+    }
+
+    /** Кольцо сначала снимает ряд, который шёл к нам, и только потом бьёт по сопернику. */
+    attack(rings) {
+        const blocked = Math.min(this.pending, rings);
+        this.pending -= blocked;
+        if (blocked) this.emit('incoming', { pending: this.pending });
+        if (rings > blocked) this.emit('attack', { rows: rings - blocked });
+    }
+
+    /**
+     * Ряд, которому осталось меньше всего до кольца, — его показывает линейка.
+     * @returns {{ y: number, filled: number }}
+     */
+    get bestRow() {
+        return bestRow(this.grid, this.width, HEIGHT);
     }
 
     spawn() {
         const p = this.piece;
         p.type = this.next;
         p.rot = 0;
-        p.x = (WIDTH >> 1) - (PIECES[p.type].size >> 1);
+        p.x = (this.width >> 1) - (PIECES[p.type].size >> 1);
         p.y = 0;
         this.next = this.randomType();
         if (this.collides(p.x, p.y, p.side, p.rot)) this.finish();
@@ -303,7 +384,21 @@ export class Engine {
 
 export const gridToString = grid => grid.join('');
 
-export function gridFromString(text) {
-    if (typeof text !== 'string' || text.length !== CELLS || /[^0-7]/.test(text)) return null;
+export function gridFromString(text, width = WIDTH) {
+    if (typeof text !== 'string' || text.length !== width * HEIGHT * SIDES || /[^0-8]/.test(text)) return null;
     return Uint8Array.from(text, Number);
+}
+
+/** Самый заполненный ряд башни любого размера; при равенстве — нижний. */
+export function bestRow(grid, width, height) {
+    let best = { y: height - 1, filled: 0 };
+    for (let y = height - 1; y >= 0; y--) {
+        let filled = 0;
+        for (let side = 0; side < SIDES; side++) {
+            const start = (side * height + y) * width;
+            for (let x = 0; x < width; x++) if (grid[start + x]) filled++;
+        }
+        if (filled > best.filled) best = { y, filled };
+    }
+    return best;
 }

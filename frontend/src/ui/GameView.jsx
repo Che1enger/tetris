@@ -1,35 +1,57 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BATTLE_WIDTH, HEIGHT, PIECES, WIDTH } from '../game/engine';
 import { createPalette } from '../game/palette';
 import { GameSession } from '../game/session';
+import { getTheme } from '../lib/theme';
+import Cheer, { useCheer } from './Cheer';
+import Hud from './Hud';
 import Icon from './Icon';
+import NoGraphics from './NoGraphics';
 import PiecePreview from './PiecePreview';
-import TowerMap from './TowerMap';
-import { prefersReducedMotion, useSky } from './hooks';
+import Ruler from './Ruler';
+import SideStrip from './SideStrip';
+import { prefersReducedMotion } from './hooks';
 import '../styles/game.css';
 
 const CONTROLS = ['left', 'right', 'down', 'drop', 'rotate'];
-const EMPTY = { score: 0, rings: 0, next: 0, over: false, side: 0 };
+const EMPTY = { score: 0, rings: 0, speed: 1, next: 0, over: false, pending: 0, side: 0 };
+
+/** Середина фигуры в колонках кольца. */
+function centerOf({ type, rot, x, side }, width) {
+    const cells = PIECES[type].rotations[rot];
+    return side * width + x + (cells[0] + cells[2] + cells[4] + cells[6]) / 4 + 0.5;
+}
 
 /**
- * Игровой экран: башня, счёт, карта граней и кнопки. Через ref отдаёт партию
- * (GameSession), которой управляют экраны одиночной и сетевой игры.
+ * Экран с падающими фигурами: башня, счёт, миниатюры граней, линейка и кнопки.
+ * Через ref отдаёт партию (GameSession), которой управляют классика и битва.
  */
-const GameView = forwardRef(({ blockColor, saved, canFill, onChange, onBoard, onPause, opponent, children }, ref) => {
+const GameView = forwardRef((props, ref) => {
+    const { blockColor, saved, canFill, battle, onChange, onBoard, onAttack, onPause, opponent, children } = props;
     const { t } = useTranslation();
     const canvasRef = useRef(null);
-    const mapRef = useRef(null);
+    const stripRef = useRef(null);
+    const rulerRef = useRef(null);
     const sessionRef = useRef(null);
     const [state, setState] = useState(EMPTY);
     const [failed, setFailed] = useState(false);
+    const [cheer, say] = useCheer();
+    const width = battle ? BATTLE_WIDTH : WIDTH;
     const palette = useMemo(() => createPalette(blockColor), [blockColor]);
 
     // Партия живёт дольше одного рендера, поэтому берёт обработчики через ref.
     const handlers = useRef({});
     useEffect(() => {
-        handlers.current = { onChange, onBoard, onPause };
+        handlers.current = {
+            onChange,
+            onBoard,
+            onPause,
+            onAttack,
+            onClear: ({ rings, points }) => say(`+${points}`, rings > 1 ? t('game.ringsAtOnce', { count: rings }) : ''),
+        };
     });
-    const initial = useRef({ blockColor, saved, canFill });
+    const initial = useRef({ blockColor, saved, canFill, battle });
 
     useEffect(() => {
         let session;
@@ -37,14 +59,20 @@ const GameView = forwardRef(({ blockColor, saved, canFill, onChange, onBoard, on
             session = new GameSession(canvasRef.current, {
                 ...initial.current,
                 reducedMotion: prefersReducedMotion(),
+                theme: getTheme(),
                 onChange: next => {
                     setState(next);
                     handlers.current.onChange?.(next);
                 },
                 onBoard: (engine, boardChanged) => {
-                    mapRef.current?.draw(engine.grid, engine.over ? null : engine.piece);
+                    const { piece } = engine;
+                    stripRef.current?.draw(engine.grid, { side: piece.side, piece: engine.over ? null : piece });
+                    rulerRef.current?.point(centerOf(piece, engine.width));
+                    if (boardChanged) rulerRef.current?.fill(engine.grid);
                     handlers.current.onBoard?.(engine, boardChanged);
                 },
+                onClear: clear => handlers.current.onClear(clear),
+                onAttack: rows => handlers.current.onAttack?.(rows),
                 onPause: () => handlers.current.onPause?.(),
             });
         } catch (error) {
@@ -56,8 +84,6 @@ const GameView = forwardRef(({ blockColor, saved, canFill, onChange, onBoard, on
         ref.current = session;
         return () => session.dispose();
     }, [ref]);
-
-    useSky(state.side);
 
     const hold = action => ({
         onPointerDown: event => {
@@ -72,40 +98,56 @@ const GameView = forwardRef(({ blockColor, saved, canFill, onChange, onBoard, on
         onContextMenu: event => event.preventDefault(),
     });
 
-    if (failed) {
-        return (
-            <main className="screen screen--center">
-                <p className="notice">{t('game.noWebgl')}</p>
-            </main>
-        );
-    }
+    if (failed) return <NoGraphics />;
 
     return (
         <main className="game">
-            <header className="hud">
-                <button className="icon-button" onClick={onPause} aria-label={t('game.pause')}>
-                    <Icon name="pause" />
-                </button>
-                <div className="hud__score">
-                    <span className="hud__label">{t('game.score')}</span>
-                    <output className="hud__value">{state.score}</output>
-                </div>
-                <TowerMap ref={mapRef} cell={2.4} palette={palette} label={t('game.map')} />
-                <div className="hud__next">
-                    <span className="hud__label">{t('game.next')}</span>
-                    <PiecePreview type={state.next} palette={palette} />
-                </div>
-            </header>
-            {opponent}
+            <div className="game__top">
+                <Hud score={state.score} onPause={onPause}>
+                    <SideStrip
+                        ref={stripRef}
+                        width={width}
+                        height={HEIGHT}
+                        cell={battle ? 2.5 : 2.25}
+                        palette={palette}
+                        label={t('game.map')}
+                    />
+                    <div className="hud__next">
+                        <PiecePreview type={state.next} palette={palette} />
+                        <span className="hud__label">{t('game.next')}</span>
+                    </div>
+                </Hud>
+                {opponent}
+            </div>
             <div className="stage">
                 <canvas ref={canvasRef} className="stage__canvas" />
+                <Cheer cheer={cheer} />
+                {state.pending > 0 && (
+                    <p className="incoming" role="status" aria-label={t('battle.incoming', { count: state.pending })}>
+                        <strong>+{state.pending}</strong>
+                        <span>{t('battle.rows', { count: state.pending })}</span>
+                    </p>
+                )}
             </div>
-            <div className="controls">
-                {CONTROLS.map(action => (
-                    <button key={action} className="control" aria-label={t(`game.${action}`)} {...hold(action)}>
-                        <Icon name={action} />
-                    </button>
-                ))}
+            <div className="game__bottom">
+                <Ruler
+                    ref={rulerRef}
+                    width={width}
+                    height={HEIGHT}
+                    aside={t('game.speed', { speed: state.speed })}
+                />
+                <div className="controls">
+                    {CONTROLS.map(action => (
+                        <button
+                            key={action}
+                            className={`control control--${action}`}
+                            aria-label={t(`game.${action}`)}
+                            {...hold(action)}
+                        >
+                            <Icon name={action} />
+                        </button>
+                    ))}
+                </div>
             </div>
             {children}
         </main>

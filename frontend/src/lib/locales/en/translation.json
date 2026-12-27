@@ -12,22 +12,41 @@
   "menu": {
     "play": "Play",
     "continue": "Continue",
-    "newGame": "New game",
-    "online": "Online match",
     "leaderboard": "Leaderboard",
     "profile": "Profile",
     "settings": "Settings",
-    "best": "Best score: {{score}}"
+    "modes": "Game mode",
+    "best": "Best",
+    "new": "New",
+    "more": "More options",
+    "startOver": "Start over",
+    "unfinished": "You have an unfinished game with {{score}} points.",
+    "findOpponent": "Find an opponent",
+    "signInToBattle": "Sign in to battle"
   },
   "help": {
     "title": "How to play",
-    "rule1": "The tower has four sides. A row disappears only when it is filled all the way around.",
-    "rule2": "Push a piece past the edge and it moves to the next side.",
-    "rule3": "A row that is finished on its side turns lighter. The map at the top shows all four sides at once.",
-    "touch": "Drag to move, tap to rotate, swipe down to drop.",
-    "keyboard": "Arrow keys move and rotate, space drops, P pauses. G fills a row on the side in front of you.",
     "start": "Start",
-    "close": "Got it"
+    "close": "Got it",
+    "classic": {
+      "rule1": "The tower has four sides. A row disappears only when it is filled all the way around.",
+      "rule2": "Push a piece past the edge and it moves to the next side.",
+      "rule3": "The ruler shows the ring closest to done. Grey ticks are holes, and the pointer is your piece.",
+      "touch": "Drag to move, tap to rotate, swipe down to drop.",
+      "keyboard": "Arrow keys move and rotate, space drops, P pauses. G fills a row on the side in front of you."
+    },
+    "place": {
+      "rule1": "Drag any of the three pieces onto the tower. A piece can bend around a corner.",
+      "rule2": "A ring filled all the way around disappears. Several rings in one move earn far more points.",
+      "rule3": "The game ends when none of your pieces fit.",
+      "touch": "Swipe the tower or slide the ruler to turn it.",
+      "keyboard": "Drag with the mouse. Or press 1–3 to take a piece, arrows to move it, space to place it. Q and E turn the tower."
+    },
+    "battle": {
+      "rule1": "Each ring you close adds a grey row under your opponent’s tower.",
+      "rule2": "When rows are on their way to you, close a ring to cancel them.",
+      "rule3": "Whoever fills up to the top first loses."
+    }
   },
   "game": {
     "score": "Score",
@@ -36,8 +55,7 @@
     "paused": "Paused",
     "resume": "Resume",
     "restart": "Start over",
-    "over": "Game over",
-    "newBest": "New best score!",
+    "newBest": "New best score",
     "assisted": "You filled rows with G, so this game does not count as a record.",
     "playAgain": "Play again",
     "rings_one": "{{count}} ring closed",
@@ -50,70 +68,114 @@
     "down": "Down",
     "drop": "Drop",
     "rotate": "Rotate",
-    "noWebgl": "This device can't show 3D graphics. Turn on hardware acceleration in the browser settings or try another browser."
+    "noWebgl": "This device can't show 3D graphics. Turn on hardware acceleration in the browser settings or try another browser.",
+    "best": "Best {{score}}",
+    "speed": "Speed {{speed}}",
+    "ring": "Ring {{filled}}/{{total}}",
+    "showSide": "Show side {{side}}",
+    "over": {
+      "classic": "The tower is full",
+      "place": "No piece fits"
+    },
+    "ringsAtOnce_one": "{{count}} ring",
+    "ringsAtOnce_other": "{{count}} rings at once"
   },
   "online": {
     "searching": "Looking for an opponent",
-    "searchingHint": "The match starts as soon as someone joins.",
+    "searchingHint": "The battle starts as soon as someone joins.",
     "cancel": "Cancel",
-    "waiting": "You're done with {{score}} points",
-    "waitingHint": "{{name}} is still playing. The higher score wins.",
     "won": "You won",
-    "lost": "{{name}} won",
-    "forfeit": "{{name}} left the match.",
+    "lost": "You lost",
+    "forfeit": "{{name}} left the battle.",
     "you": "You",
-    "next": "Next match",
-    "leave": "Leave match",
-    "leaveHint": "The match goes on while this menu is open. If you leave, your opponent wins.",
+    "next": "Next battle",
+    "leave": "Leave battle",
+    "leaveHint": "The battle goes on while this menu is open. If you leave, your opponent wins.",
     "keepPlaying": "Keep playing",
-    "failed": "Couldn't connect to the match server.",
+    "failed": "Couldn’t connect to the battle server. Check your connection and try again.",
     "expired": "Your session has expired. Sign in again to play online.",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "wonHint": "{{name}}’s tower filled up first.",
+    "lostHint": "Your tower filled up before {{name}}’s.",
+    "leaveTitle": "Leave the battle?"
   },
   "auth": {
     "login": "Sign in",
     "register": "Create account",
-    "why": "An account keeps your scores and lets you play online.",
+    "why": "An account keeps your scores and lets you battle other players.",
     "username": "Username",
     "email": "Email",
     "password": "Password",
     "confirmPassword": "Repeat password",
-    "toRegister": "I don't have an account",
-    "toLogin": "I already have an account",
     "registrationSuccess": "Congratulations! You have successfully registered user {{username}}",
     "usernameShort": "Use at least 3 characters for the username.",
     "passwordShort": "Use at least 6 characters for the password.",
     "invalidEmail": "Enter an email like name@example.com.",
     "passwordsDoNotMatch": "The passwords don't match.",
     "userExists": "This username or email is already taken.",
-    "invalidCredentials": "Wrong username or password."
+    "invalidCredentials": "Wrong username or password.",
+    "title": "Account"
   },
   "leaderboard": {
     "title": "Leaderboard",
-    "single": "Solo",
-    "network": "Online",
     "score": "Best score",
     "wins": "Wins",
     "empty": "No results yet. Yours could be the first.",
-    "signIn": "Sign in to compare your score with other players."
+    "signIn": "Sign in to compare your scores with other players.",
+    "notPlayed": "Not played",
+    "winCount_one": "{{count}} win",
+    "winCount_other": "{{count}} wins"
   },
   "profile": {
-    "title": "Profile",
     "settings": "Settings",
-    "networkWins": "Online wins",
-    "singlePlayerMaxScore": "Best solo score",
-    "networkMaxScore": "Best online score",
+    "networkWins": "Battles won",
+    "singlePlayerMaxScore": "Best in Classic",
     "gamesPlayed": "Games played",
     "blocks": "Blocks",
-    "multicolor": "Multicolour",
-    "oneColor": "One colour",
     "language": "Language",
     "sound": "Sound and vibration",
     "logout": "Sign out",
     "history": "Recent games",
     "noGames": "Finished games will appear here.",
-    "solo": "Solo",
     "win": "Win",
-    "loss": "Loss"
+    "loss": "Loss",
+    "account": "Account",
+    "placeMaxScore": "Best in Placement",
+    "multicolor": "Multicolour",
+    "colorNumber": "Colour {{number}}",
+    "ownColor": "Your own colour",
+    "theme": "Theme",
+    "themes": {
+      "auto": "System",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "modes": {
+    "classic": {
+      "name": "Classic",
+      "about": "Pieces fall. Lay them all the way around the tower."
+    },
+    "place": {
+      "name": "Placement",
+      "about": "No rush. Drag pieces onto the tower and close rings."
+    },
+    "battle": {
+      "name": "Battle",
+      "about": "Online, one on one. Your rings push up your opponent’s tower."
+    }
+  },
+  "place": {
+    "take": "Take piece {{number}}",
+    "blocked": "Piece {{number}} does not fit anywhere"
+  },
+  "battle": {
+    "opponent": "Opponent",
+    "incoming_one": "{{count}} row coming",
+    "incoming_other": "{{count}} rows coming",
+    "sent_one": "+{{count}} row",
+    "sent_other": "+{{count}} rows",
+    "rows_one": "row",
+    "rows_other": "rows"
   }
 }

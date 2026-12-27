@@ -1,10 +1,12 @@
-import { Engine, gridToString } from './engine.js';
+import { Engine, HEIGHT, gridToString } from './engine.js';
 import { feedback } from './feedback.js';
 import { Input } from './input.js';
 import { TowerRenderer } from './renderer.js';
 
 /** Не даём одному долгому кадру (вкладка была в фоне) уронить фигуру на пол-башни. */
 const MAX_FRAME = 100;
+/** Битву нельзя остановить, свернув игру: в фоне время продолжает идти. */
+const BACKGROUND_TICK = 500;
 
 /**
  * Одна партия: связывает правила, графику, управление и звук в одном цикле.
@@ -19,20 +21,27 @@ export class GameSession {
      * @param {(engine: Engine, boardChanged: boolean) => void} [options.onBoard] что-то сдвинулось на поле
      * @param {() => void} [options.onPause] игрок нажал паузу
      * @param {object | null} [options.saved] сохранённая партия
+     * @param {(clear: { rings: number, points: number }) => void} [options.onClear] кольцо замкнулось
+     * @param {(rows: number) => void} [options.onAttack] битва: ряды уходят сопернику
      * @param {boolean} [options.canFill] можно ли заполнять ряды клавишей
+     * @param {boolean} [options.battle] правила битвы
      */
-    constructor(canvas, { blockColor, reducedMotion, saved, canFill = false, onChange, onBoard, onPause }) {
+    constructor(canvas, options) {
+        const { blockColor, reducedMotion, theme, saved, canFill = false, battle = false } = options;
         this.canFill = canFill;
-        this.onChange = onChange;
-        this.onBoard = onBoard;
-        this.onPause = onPause;
+        this.onChange = options.onChange;
+        this.onBoard = options.onBoard;
+        this.onPause = options.onPause;
+        this.onClear = options.onClear;
+        this.onAttack = options.onAttack;
         this.running = false;
         this.moved = true;
         this.boardChanged = true;
 
-        this.renderer = new TowerRenderer(canvas, { blockColor, reducedMotion });
+        this.engine = new Engine({ battle, onEvent: (name, data) => this.handle(name, data) });
+        const size = { width: this.engine.width, height: HEIGHT };
+        this.renderer = new TowerRenderer(canvas, { blockColor, reducedMotion, theme, size });
         this.renderer.pieceVisible = true;
-        this.engine = new Engine({ onEvent: (name, data) => this.handle(name, data) });
         if (saved) this.engine.load(saved);
         this.sync();
 
@@ -42,6 +51,15 @@ export class GameSession {
             this.renderer.resize(entry.contentRect.width, entry.contentRect.height);
         });
         this.observer.observe(canvas.parentElement);
+        if (battle) {
+            this.background = setInterval(() => {
+                if (!document.hidden || !this.running) return;
+                const now = performance.now();
+                this.engine.tick(now - this.lastTime);
+                this.lastTime = now;
+                this.publish();
+            }, BACKGROUND_TICK);
+        }
 
         this.lastTime = performance.now();
         this.loop = this.loop.bind(this);
@@ -56,14 +74,23 @@ export class GameSession {
             this.input.tick(ms);
             this.engine.tick(ms);
         }
-        if (this.moved) {
-            this.moved = false;
-            const { engine } = this;
-            if (!engine.over) this.renderer.setPiece(engine.piece, engine.landingY);
-            this.onBoard?.(engine, this.boardChanged);
-            this.boardChanged = false;
-        }
+        this.publish();
         this.renderer.frame(ms / 1000);
+    }
+
+    /** Сообщает о сдвигах не чаще раза за кадр. */
+    publish() {
+        if (!this.moved) return;
+        this.moved = false;
+        const { engine } = this;
+        if (!engine.over) this.renderer.setPiece(engine.piece, engine.landingY);
+        this.onBoard?.(engine, this.boardChanged);
+        this.boardChanged = false;
+    }
+
+    /** Соперник прислал ряды. */
+    receive(rows) {
+        this.engine.receive(rows);
     }
 
     act(action) {
@@ -104,6 +131,17 @@ export class GameSession {
                 break;
             case 'clear':
                 renderer.clearRings(engine.grid, data);
+                this.onClear?.({ rings: data.rows.length, points: data.points });
+                break;
+            case 'attack':
+                this.onAttack?.(data.rows);
+                break;
+            case 'incoming':
+                this.notify();
+                break;
+            case 'rise':
+                renderer.rise(engine.grid, data.rows);
+                this.notify();
                 break;
             case 'spawn':
                 renderer.setPiece(engine.piece, engine.landingY, { snap: true });
@@ -119,8 +157,8 @@ export class GameSession {
     }
 
     notify() {
-        const { score, rings, next, over, piece, assisted } = this.engine;
-        this.onChange({ score, rings, next, over, side: piece.side, assisted });
+        const { score, rings, speed, next, over, pending, piece, assisted } = this.engine;
+        this.onChange({ score, rings, speed, next, over, pending, side: piece.side, assisted });
     }
 
     /** Показать текущее состояние движка целиком, без анимации. */
@@ -157,6 +195,7 @@ export class GameSession {
 
     dispose() {
         cancelAnimationFrame(this.raf);
+        clearInterval(this.background);
         this.observer.disconnect();
         this.detachGestures();
         this.input.dispose();

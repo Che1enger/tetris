@@ -29,6 +29,13 @@ const SOUNDS = {
     move: () => tone(330, { length: 0.035, volume: 0.025 }),
     rotate: () => tone(440, { length: 0.06, volume: 0.04, slideTo: 590 }),
     turn: () => tone(220, { length: 0.18, volume: 0.06, slideTo: 440, type: 'sine' }),
+    grab: () => tone(520, { length: 0.05, volume: 0.03, slideTo: 640 }),
+    refuse: () => tone(190, { length: 0.12, volume: 0.05, slideTo: 130 }),
+    deal: () => [392, 494, 587].forEach((f, i) => tone(f, { at: i * 0.05, length: 0.07, volume: 0.03 })),
+    place: () => tone(180, { length: 0.1, volume: 0.12, slideTo: 90 }),
+    attack: () => tone(300, { length: 0.3, volume: 0.07, slideTo: 1200, type: 'sawtooth' }),
+    incoming: () => [440, 440].forEach((f, i) => tone(f, { at: i * 0.12, length: 0.08, volume: 0.05, type: 'square' })),
+    rise: () => tone(90, { length: 0.28, volume: 0.16, slideTo: 60, type: 'sawtooth' }),
     lock: () => tone(150, { length: 0.11, volume: 0.12, slideTo: 70 }),
     fill: () => tone(196, { length: 0.2, volume: 0.09, slideTo: 392 }),
     clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, { at: i * 0.09, length: 0.32, volume: 0.09 })),
@@ -39,7 +46,18 @@ const SOUNDS = {
  * navigator.vibrate работает в Android. В iOS вибрация из WebView недоступна:
  * в приложении на Capacitor замените тело vibrate() на вызов @capacitor/haptics.
  */
-const VIBRATIONS = { rotate: 8, turn: 14, lock: 12, fill: 12, clear: [30, 40, 60], over: [60, 60, 120] };
+const VIBRATIONS = {
+    rotate: 8,
+    turn: 14,
+    lock: 12,
+    fill: 12,
+    grab: 8,
+    place: 14,
+    refuse: [10, 30, 10],
+    rise: [40, 30, 40],
+    clear: [30, 40, 60],
+    over: [60, 60, 120],
+};
 function vibrate(pattern) {
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(pattern);
 }
