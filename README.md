@@ -66,7 +66,7 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 
 Приложения собраны на [Capacitor](https://capacitorjs.com): проекты лежат в `frontend/ios` и `frontend/android`, внутри — та же игра. Она работает без сети, интернет нужен только для аккаунта и битв. Вибрация, кнопка «назад» и цвет системных панелей — в `src/lib/native.js`.
 
-**Тестовые версии собирает GitHub Actions** (`.github/workflows/app.yml`) при каждом изменении `frontend`: ставит приложение в эмулятор Android и симулятор iPhone, проверяет, что оно запускается, и делает снимки. Готовый APK лежит в Artifacts на странице сборки.
+**Тестовые версии собирает GitHub Actions** (`.github/workflows/app.yml`) при каждом изменении `frontend`: ставит приложение в эмулятор Android и симулятор iPhone, проверяет, что оно запускается, и делает снимки. Готовый APK лежит в Artifacts на странице сборки. Чтобы выложить APK для всех, запустите сборку вручную (Actions → «Приложение» → Run workflow) и отметьте «Выложить APK в релизы». Последняя версия всегда по ссылке `https://github.com/Che1enger/tetris/releases/latest/download/towerloop.apk`.
 
 Собрать на своём компьютере (нужен Node 24 или новее):
 
