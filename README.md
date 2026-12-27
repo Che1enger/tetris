@@ -27,7 +27,8 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 | `MONGODB_URI`, `JWT_SECRET` | backend | обязательны |
 | `JWT_EXPIRES_IN` | backend | срок жизни входа, по умолчанию `30d` |
 | `ALLOWED_ORIGINS` | backend | дополнительные адреса клиентов через запятую |
-| `VITE_API_URL`, `VITE_SOCKET_URL` | frontend | адреса сервера; по умолчанию тот же адрес, что у сайта, а при разработке `http://localhost:5000` |
+| `VITE_API_URL` | frontend | адрес сервера; по умолчанию тот же, что у сайта, а при разработке `http://localhost:5000` |
+| `VITE_SOCKET_URL` | frontend | адрес сервера битв; по умолчанию сервер на Render, а при разработке `VITE_API_URL` |
 
 ## Выкладка на Vercel
 
@@ -42,9 +43,9 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 1. Откройте https://render.com/deploy?repo=https://github.com/Che1enger/tetris и войдите через GitHub. Файл `render.yaml` должен быть в ветке `main`.
 2. Введите `MONGODB_URI` и `JWT_SECRET` — те же, что в настройках проекта на Vercel. С другим `JWT_SECRET` сервер не узнает вошедших игроков.
 3. Когда сервер запустится, откройте `https://адрес-сервера/api/health`: он должен ответить `{"ok":true}`.
-4. Укажите этот адрес игре: `VITE_SOCKET_URL` в настройках Vercel для сайта и в `frontend/.env.app` для приложений.
+4. Укажите этот адрес в `BATTLE_SERVER` в `frontend/src/lib/config.js`: он общий для сайта и приложений.
 
-Пока `VITE_SOCKET_URL` не задан, битвы идут через сервер на Vercel. Если у сайта появится другой адрес, добавьте его в `ALLOWED_ORIGINS`.
+Сейчас битвы идут через https://tetris-battle-npl6.onrender.com. Если у сайта появится другой адрес, добавьте его в `ALLOWED_ORIGINS` в `render.yaml`.
 
 На бесплатном тарифе сервер засыпает после 15 минут без игроков и просыпается около минуты. Игра будит его, когда игрок выбирает «Битву» в меню, и показывает, чего ждёт (`src/lib/battleServer.js`).
 
