@@ -8,16 +8,19 @@ import { createPalette } from '../game/palette';
 import { useAuth } from '../lib/auth';
 import { wakeBattleServer } from '../lib/battleServer';
 import { SOCKET_URL } from '../lib/config';
+import { MODES } from '../lib/modes';
 import { getBlockColor } from '../lib/progress';
 import { storage } from '../lib/storage';
 import Dialog from '../ui/Dialog';
 import GameView from '../ui/GameView';
 import ModeArt from '../ui/ModeArt';
 import SideStrip from '../ui/SideStrip';
-import { useBackButton } from '../ui/hooks';
+import { useBackButton, useTopColor } from '../ui/hooks';
 
 /** Чаще слать положение фигуры нет смысла: соперник видит её на маленькой карте. */
 const SEND_EVERY = 80;
+
+const BATTLE_COLOR = MODES.find(mode => mode.id === 'battle').color;
 
 /** Если сервер битв не ответил за это время, значит, он спал и просыпается. */
 const WAKE_NOTICE = 3000;
@@ -31,23 +34,26 @@ const Searching = ({ connected, onCancel }) => {
         return () => clearTimeout(timer);
     }, [connected]);
     const waking = slow && !connected;
+    useTopColor(BATTLE_COLOR);
     return (
-        <main className="screen screen--center">
-            <div className="searching">
-                <ModeArt mode="battle" />
-            </div>
-            <div className="searching__status" role="status">
+        <main className="search pushed" style={{ '--mode': BATTLE_COLOR }}>
+            <div className="search__status" role="status">
+                <div className="radar" aria-hidden="true">
+                    <ModeArt mode="battle" />
+                </div>
                 <h1 className="screen__title">{t(waking ? 'online.waking' : 'online.searching')}</h1>
                 <p className="screen__text">{t(waking ? 'online.wakingHint' : 'online.searchingHint')}</p>
             </div>
-            <ul className="rules">
-                <li>{t('help.battle.rule1')}</li>
-                <li>{t('help.battle.rule2')}</li>
-                <li>{t('help.battle.rule3')}</li>
-            </ul>
-            <button className="button" onClick={onCancel}>
-                {t('online.cancel')}
-            </button>
+            <section className="home__sheet">
+                <ol className="rules">
+                    <li>{t('help.battle.rule1')}</li>
+                    <li>{t('help.battle.rule2')}</li>
+                    <li>{t('help.battle.rule3')}</li>
+                </ol>
+                <button className="button" onClick={onCancel}>
+                    {t('online.cancel')}
+                </button>
+            </section>
         </main>
     );
 };
@@ -191,7 +197,7 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
                 </Dialog>
             ) : (
                 menuOpen && (
-                    <Dialog title={t('online.leaveTitle')} onBack={toggleMenu}>
+                    <Dialog title={t('online.leaveTitle')} onBack={toggleMenu} onDrag={toggleMenu}>
                         <p className="dialog__text">{t('online.leaveHint')}</p>
                         <button className="button button--primary" onClick={() => setMenuOpen(false)}>
                             {t('online.keepPlaying')}
@@ -274,7 +280,7 @@ const OnlineGame = () => {
 
     if (failure) {
         return (
-            <main className="screen screen--center">
+            <main className="screen screen--center pushed">
                 <p className="notice">{t(`online.${failure}`)}</p>
                 {failure === 'expired' ? (
                     <button

@@ -116,7 +116,7 @@ const SoloGame = ({ mode }) => {
                 <Help mode={mode} onClose={closeHelp} action={t(helpFromPause ? 'help.close' : 'help.start')} />
             )}
             {phase === 'paused' && (
-                <Dialog title={t('game.paused')} onBack={toMenu}>
+                <Dialog title={t('game.paused')} onBack={toMenu} onDrag={togglePause}>
                     <button className="button button--primary" onClick={togglePause}>
                         {t('game.resume')}
                     </button>

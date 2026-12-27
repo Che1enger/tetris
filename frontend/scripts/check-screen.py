@@ -21,7 +21,8 @@ main = [(color, count / total) for color, count in colors.most_common(8)]
 print('Цвета экрана:', ', '.join('#%02x%02x%02x %.1f%%' % (*color, share * 100) for color, share in main))
 
 (red, green, blue), share = main[0]
-if red > 200 and blue < 80:
+# Верх меню тоже жёлтый, но на заставке кроме жёлтого почти ничего нет
+if red > 200 and blue < 80 and share > 0.6:
     sys.exit('::error::Приложение не ушло с заставки')
 if share > 0.97:
     sys.exit('::error::Экран пустой')

@@ -12,11 +12,19 @@ export const getTheme = () => {
     return choice === 'auto' ? (system.matches ? 'dark' : 'light') : choice;
 };
 
+/** Цвет под часами на ярких экранах. Все такие цвета светлые, поэтому часы на них тёмные. */
+let topColor = null;
+
 export function applyTheme() {
     const theme = getTheme();
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BACKGROUND[theme]);
-    paintSystemBars(theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', topColor ?? BACKGROUND[theme]);
+    paintSystemBars({ top: topColor ? 'light' : theme, bottom: theme });
+}
+
+export function setTopColor(color) {
+    topColor = color;
+    applyTheme();
 }
 
 export function setThemeChoice(choice) {

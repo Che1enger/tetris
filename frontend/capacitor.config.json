@@ -1,6 +1,6 @@
 {
   "appId": "com.che1enger.tower",
-  "appName": "Tetris",
+  "appName": "Towerloop",
   "webDir": "dist-app",
   "backgroundColor": "#f0f1eb",
   "plugins": {

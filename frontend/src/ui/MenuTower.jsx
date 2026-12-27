@@ -27,9 +27,10 @@ const MenuTower = ({ mode, blockColor }) => {
             return undefined; // меню работает и без 3D
         }
         rendererRef.current = renderer;
-        const observer = new ResizeObserver(([entry]) =>
-            renderer.resize(entry.contentRect.width, entry.contentRect.height),
-        );
+        // Пока открыта другая вкладка, экран спрятан и его размер нулевой.
+        const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+            if (width && height) renderer.resize(width, height);
+        });
         observer.observe(canvas.parentElement);
 
         let grabbed = null;
@@ -56,10 +57,11 @@ const MenuTower = ({ mode, blockColor }) => {
         let last = performance.now();
         let raf = requestAnimationFrame(function loop(now) {
             raf = requestAnimationFrame(loop);
+            if (!canvas.offsetParent) return;
             renderer.frame(Math.min(now - last, 100) / 1000);
             last = now;
         });
-        const turn = () => !document.hidden && grabbed === null && renderer.turnBy(1);
+        const turn = () => canvas.offsetParent && !document.hidden && grabbed === null && renderer.turnBy(1);
         const timer = reducedMotion ? 0 : setInterval(turn, TURN_EVERY);
         return () => {
             clearInterval(timer);
@@ -86,7 +88,7 @@ const MenuTower = ({ mode, blockColor }) => {
         canvasRef.current.dataset.ready = mode;
     }, [mode, blockColor]);
 
-    return <canvas ref={canvasRef} className="menu__canvas" aria-hidden="true" />;
+    return <canvas ref={canvasRef} className="home__canvas" aria-hidden="true" />;
 };
 
 export default MenuTower;

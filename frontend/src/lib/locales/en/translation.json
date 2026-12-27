@@ -9,20 +9,21 @@
     "offline": "Can't reach the server. Check your connection and try again.",
     "server": "The server failed to respond. Try again in a minute."
   },
+  "tabs": {
+    "game": "Game",
+    "records": "Records",
+    "profile": "Profile"
+  },
   "menu": {
     "play": "Play",
     "continue": "Continue",
-    "leaderboard": "Leaderboard",
-    "profile": "Profile",
-    "settings": "Settings",
     "modes": "Game mode",
     "best": "Best",
-    "new": "New",
-    "more": "More options",
     "startOver": "Start over",
     "unfinished": "You have an unfinished game with {{score}} points.",
     "findOpponent": "Find an opponent",
-    "signInToBattle": "Sign in to battle"
+    "signInToBattle": "Sign in to battle",
+    "startOverTitle": "Start over?"
   },
   "help": {
     "title": "How to play",
@@ -121,7 +122,7 @@
     "title": "Account"
   },
   "leaderboard": {
-    "title": "Leaderboard",
+    "title": "Records",
     "score": "Best score",
     "wins": "Wins",
     "empty": "No results yet. Yours could be the first.",
@@ -143,7 +144,6 @@
     "noGames": "Finished games will appear here.",
     "win": "Win",
     "loss": "Loss",
-    "account": "Account",
     "placeMaxScore": "Best in Placement",
     "multicolor": "Multicolour",
     "colorNumber": "Colour {{number}}",
@@ -160,7 +160,11 @@
     "deleteForever": "Delete account",
     "keepAccount": "Keep account",
     "wrongPassword": "Wrong password. Try again.",
-    "deletedPlayer": "Deleted player"
+    "deletedPlayer": "Deleted player",
+    "about": "About",
+    "privacy": "Privacy policy",
+    "support": "Help and support",
+    "version": "Version"
   },
   "modes": {
     "classic": {

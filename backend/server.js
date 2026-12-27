@@ -92,12 +92,10 @@ const authenticateToken = async (req, res, next) => {
 app.post('/api/register', async (req, res) => {
     try {
         const { username, email, password } = req.body;
-        console.log('Registration attempt:', { username, email });
 
         // Проверка, существует ли пользователь с таким же именем или email
         const existingUser = await User.findOne({ $or: [{ username }, { email }] });
         if (existingUser) {
-            console.log('User already exists:', { username, email });
             return res.status(400).json({
                 message: 'USER_ALREADY_EXISTS',
                 code: 'auth.userAlreadyExists'
@@ -106,7 +104,6 @@ app.post('/api/register', async (req, res) => {
 
         // Хэширование пароля
         const hashedPassword = await bcrypt.hash(password, 10);
-        console.log('Password hashed for user:', username);
 
         // Создание нового пользователя
         const newUser = new User({
@@ -116,11 +113,9 @@ app.post('/api/register', async (req, res) => {
         });
 
         await newUser.save();
-        console.log('User registered successfully:', username);
 
         // Генерация JWT-токена для нового пользователя
         const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, { expiresIn: TOKEN_LIFETIME });
-        console.log('Token generated for new user:', username);
 
         // Возвращаем успешный ответ с токеном и данными пользователя
         res.status(201).json({
@@ -145,11 +140,9 @@ app.post('/api/register', async (req, res) => {
 app.post('/api/login', async (req, res) => {
     try {
         const { username, password } = req.body;
-        console.log('Login attempt:', { username });
 
         const user = await User.findOne({ username });
         if (!user) {
-            console.log('User not found:', username);
             return res.status(400).json({ 
                 message: 'USER_NOT_FOUND',
                 code: 'auth.userNotFound'
@@ -157,10 +150,8 @@ app.post('/api/login', async (req, res) => {
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
-        console.log('Password match:', isMatch);
         
         if (!isMatch) {
-            console.log('Invalid password for user:', username);
             return res.status(400).json({ 
                 message: 'Invalid password',
                 code: 'auth.invalidPassword'
@@ -168,7 +159,6 @@ app.post('/api/login', async (req, res) => {
         }
 
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: TOKEN_LIFETIME });
-        console.log('Token generated for user:', username);
 
         res.json({
             token,
@@ -212,15 +202,16 @@ app.get('/test-cors', (req, res) => {
     res.json({ message: 'CORS is working!' });
 });
 
+// Заблокированных администратором игроков не видят другие: ни в рекордах, ни в битвах
+const VISIBLE = { blocked: { $ne: true } };
+
 // Получение лидерборда для одиночной игры
 app.get('/api/leaderboard/single', authenticateToken, async (req, res) => {
     try {
-        const topPlayers = await User.find()
+        const topPlayers = await User.find(VISIBLE)
             .sort({ singlePlayerMaxScore: -1 })
             .limit(5)
             .select('username singlePlayerMaxScore');
-        
-        console.log('Single Leaderboard Players:', topPlayers);
         
         res.json({ 
             success: true, 
@@ -238,7 +229,7 @@ app.get('/api/leaderboard/single', authenticateToken, async (req, res) => {
 // Получение лидерборда режима «Расстановка»
 app.get('/api/leaderboard/place', authenticateToken, async (req, res) => {
     try {
-        const topPlayers = await User.find()
+        const topPlayers = await User.find(VISIBLE)
             .sort({ placeMaxScore: -1 })
             .limit(5)
             .select('username placeMaxScore');
@@ -268,7 +259,6 @@ app.post('/api/score/update', authenticateToken, async (req, res) => {
         const { score, mode = 'classic' } = req.body;
         const field = Object.hasOwn(SCORE_FIELDS, mode) ? SCORE_FIELDS[mode] : null;
         if (!field || !Number.isFinite(score)) return res.status(400).json({ message: 'Invalid score' });
-        console.log('Updating score for user:', req.user.userId, 'New score:', score);
 
         const user = await User.findById(req.user.userId);
         if (!user) {
@@ -294,12 +284,10 @@ app.post('/api/score/update', authenticateToken, async (req, res) => {
 // Получение лидерборда для сетевой игры
 app.get('/api/leaderboard/network', authenticateToken, async (req, res) => {
     try {
-        const topPlayers = await User.find()
+        const topPlayers = await User.find(VISIBLE)
             .sort({ networkWins: -1 })
             .limit(5)
             .select('username networkWins');
-        
-        console.log('Network Leaderboard Players:', topPlayers);
         
         res.json({ 
             success: true, 
@@ -499,7 +487,7 @@ attachRealtime(io, {
     async authenticate(token) {
         const { id } = jwt.verify(token, process.env.JWT_SECRET);
         await connectDatabase();
-        const user = await User.findById(id).select('username');
+        const user = await User.findOne({ _id: id, ...VISIBLE }).select('username');
         return user && { id: String(user._id), username: user.username };
     },
     async saveMatch({ winner, loser }) {
