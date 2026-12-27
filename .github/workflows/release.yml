@@ -110,10 +110,13 @@ jobs:
           for key in CFBundleDisplayName CFBundleShortVersionString CFBundleVersion DTSDKName; do
             echo "$key: $(plutil -extract $key raw "$app/Info.plist")"
           done
-      - name: Отправить в App Store Connect
+          xcrun altool --help 2>&1 | grep -m1 -e '--upload-app'
+      - name: Подписать и отправить в App Store Connect
         if: env.API_KEY != '' && github.event_name == 'workflow_dispatch'
         run: |
-          key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
+          keys="$HOME/.appstoreconnect/private_keys"
+          key="$keys/AuthKey_$API_KEY_ID.p8"
+          mkdir -p "$keys"
           printf '%s' "$API_KEY" > "$key"
           cat > build-ios/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -121,7 +124,6 @@ jobs:
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM_ID</string>
           </dict>
@@ -130,9 +132,11 @@ jobs:
           xcodebuild -exportArchive -archivePath build-ios/App.xcarchive -exportPath build-ios/export \
             -exportOptionsPlist build-ios/export.plist -allowProvisioningUpdates \
             -authenticationKeyPath "$key" -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID"
+          xcrun altool --upload-app --type ios --file build-ios/export/*.ipa \
+            --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER_ID"
       - name: Напомнить про ключ
         if: env.API_KEY == ''
         run: echo '::warning::Архив собран, но никуда не отправлен. Добавьте секреты APPLE_* — см. store/README.md'
       - name: Удалить ключ
         if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+        run: rm -rf "$HOME/.appstoreconnect"
