@@ -78,7 +78,7 @@ npx cap open android   # Android Studio 2026.1.4 или новее
 ```
 
 ```bash
-npx cap open ios       # Mac и Xcode 27 или новее
+npx cap open ios       # Mac и Xcode 26.6 или новее
 ```
 
 Адрес сервера для приложений — в `frontend/.env.app`.
