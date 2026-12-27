@@ -26,7 +26,7 @@ const INK = '#121212';
 
 /** Что снимаем: экран, цвет фона, тема и подпись. Порядок — как в карточке магазина. */
 const SHOTS = [
-    { screen: 'classic', color: '#fcba00', en: 'Close the ring on all four sides', uk: 'Замкніть кільце на всіх чотирьох гранях' },
+    { screen: 'classic', color: '#fcba00', en: 'Close the ring on all four sides', uk: 'Замкніть кільце навколо вежі' },
     { screen: 'place', color: '#8ec9ff', en: 'Place pieces at your own pace', uk: 'Ставте фігури без поспіху' },
     { screen: 'battle', color: '#f4511e', en: 'Push up your opponent’s tower', uk: 'Піднімайте вежу суперника' },
     { screen: 'home', color: '#0ac267', en: 'Three modes to choose from', uk: 'Три режими на вибір' },
