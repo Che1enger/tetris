@@ -91,14 +91,17 @@ const GameView = forwardRef((props, ref) => {
         return () => session.dispose();
     }, [ref]);
 
+    // :active на телефоне срабатывает с задержкой, поэтому нажатие показывает свой класс.
     const hold = action => ({
         onPointerDown: event => {
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
+            event.currentTarget.classList.add('is-pressed');
             sessionRef.current?.input.press(action);
         },
         onPointerUp: () => sessionRef.current?.input.release(action),
         onPointerCancel: () => sessionRef.current?.input.release(action),
+        onLostPointerCapture: event => event.currentTarget.classList.remove('is-pressed'),
         // Нажатие с клавиатуры или через программу чтения с экрана.
         onClick: event => event.detail === 0 && sessionRef.current?.act(action),
         onContextMenu: event => event.preventDefault(),
@@ -160,20 +163,23 @@ const GameView = forwardRef((props, ref) => {
                             <button
                                 className="control control--fill"
                                 aria-label={t('game.fillLeft', { count: state.charges })}
-                                disabled={!state.charges}
+                                aria-disabled={!state.charges}
                                 {...hold('fill')}
                             >
-                                <span>{t('game.fill')}</span>
+                                <span className="control__label">{t('game.fill')}</span>
                                 <span className="charges" aria-hidden="true">
                                     {Array.from({ length: MAX_CHARGES }, (_, i) => (
                                         <i key={i} className={i < state.charges ? 'is-full' : undefined} />
                                     ))}
                                 </span>
+                                <kbd className="control__key" aria-hidden="true">
+                                    G
+                                </kbd>
                             </button>
                         )}
                         <button className="control control--drop" {...hold('drop')}>
                             <Icon name="drop" />
-                            <span>{t('game.drop')}</span>
+                            <span className="control__label">{t('game.drop')}</span>
                         </button>
                     </div>
                 </div>
