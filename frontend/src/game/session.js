@@ -1,4 +1,4 @@
-import { Engine, HEIGHT, gridToString } from './engine.js';
+import { Engine, gridToString } from './engine.js';
 import { feedback } from './feedback.js';
 import { Input } from './input.js';
 import { TowerRenderer } from './renderer.js';
@@ -17,7 +17,7 @@ export class GameSession {
     /**
      * @param {HTMLCanvasElement} canvas
      * @param {object} options
-     * @param {(state: object) => void} options.onChange счёт, следующая фигура, грань, конец игры
+     * @param {(state: object) => void} options.onChange счёт, следующая фигура, заряды, конец игры
      * @param {(engine: Engine, boardChanged: boolean) => void} [options.onBoard] что-то сдвинулось на поле
      * @param {() => void} [options.onPause] игрок нажал паузу
      * @param {object | null} [options.saved] сохранённая партия
@@ -43,7 +43,7 @@ export class GameSession {
             foundation: !battle,
             onEvent: (name, data) => this.handle(name, data),
         });
-        const size = { width: this.engine.width, height: HEIGHT };
+        const size = { width: this.engine.width, height: this.engine.height };
         this.renderer = new TowerRenderer(canvas, { blockColor, reducedMotion, theme, size });
         this.renderer.pieceVisible = true;
         if (saved) this.engine.load(saved);
@@ -125,7 +125,6 @@ export class GameSession {
         switch (name) {
             case 'turn':
                 renderer.turnBy(data.dir);
-                this.notify();
                 break;
             case 'lock':
                 this.boardChanged = true;
@@ -168,8 +167,8 @@ export class GameSession {
     }
 
     notify() {
-        const { score, rings, speed, next, over, pending, piece, charges } = this.engine;
-        this.onChange({ score, rings, speed, next, over, pending, side: piece.side, charges });
+        const { score, rings, speed, next, over, pending, charges } = this.engine;
+        this.onChange({ score, rings, speed, next, over, pending, charges });
     }
 
     /** Показать текущее состояние движка целиком, без анимации. */

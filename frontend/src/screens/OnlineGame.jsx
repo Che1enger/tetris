@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { BATTLE_WIDTH, HEIGHT, gridFromString } from '../game/engine';
+import { BATTLE_HEIGHT, BATTLE_WIDTH, gridFromString } from '../game/engine';
 import { feedback } from '../game/feedback';
 import { createPalette } from '../game/palette';
 import { useAuth } from '../lib/auth';
@@ -74,7 +74,7 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
     useEffect(() => {
         let grid = null;
         const onState = data => {
-            grid = gridFromString(data.grid, BATTLE_WIDTH) ?? grid;
+            grid = gridFromString(data.grid, BATTLE_WIDTH, BATTLE_HEIGHT) ?? grid;
             if (grid) opponentStrip.current?.draw(grid, { side: data.piece?.side, piece: data.piece });
             if (data.color !== undefined) setOpponentColor(data.color);
         };
@@ -151,7 +151,7 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
             <SideStrip
                 ref={opponentStrip}
                 width={BATTLE_WIDTH}
-                height={HEIGHT}
+                height={BATTLE_HEIGHT}
                 cell={1.8}
                 palette={opponentPalette}
                 label={match.opponent}

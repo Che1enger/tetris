@@ -1,9 +1,15 @@
 name: Приложение
 
 # Собирает тестовые версии для Android и iOS и проверяет, что они запускаются.
-# Готовый APK лежит в Artifacts на странице сборки.
+# Готовый APK лежит в Artifacts на странице сборки. Чтобы его могли скачать все,
+# запустите сборку вручную и отметьте «Выложить APK в релизы».
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Выложить APK в релизы
+        type: boolean
+        default: false
   push:
     branches: [main, 'claude/**']
     paths:
@@ -42,6 +48,8 @@ jobs:
       - run: npx cap sync android
       - name: Собрать APK # так же, как для магазина, только подписан тестовым ключом
         working-directory: frontend/android
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleRelease --no-daemon --console=plain
       - uses: actions/upload-artifact@v6
         with:
@@ -56,6 +64,34 @@ jobs:
         with:
           name: screenshots-android
           path: frontend/screenshots
+
+  release: # не ждёт сборку для iOS
+    needs: android
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Выложить APK
+        run: |
+          version=$(jq -r .version package.json)
+          gh run download "$GITHUB_RUN_ID" --name towerloop-android --dir apk
+          mv apk/app-release.apk apk/towerloop.apk
+          cat > notes.md <<'NOTES'
+          Тестовая версия для Android 8 и новее.
+
+          1. Скачайте `towerloop.apk` на телефон и откройте его.
+          2. Если Android спросит, разрешите установку из браузера.
+
+          Следующие тестовые версии ставятся поверх этой. Перед установкой игры из Google Play эту версию нужно удалить: у них разные ключи подписи.
+          NOTES
+          gh release create "v$version-$GITHUB_RUN_NUMBER" apk/towerloop.apk \
+            --target "$GITHUB_SHA" --title "Towerloop $version для Android" --notes-file notes.md
 
   ios:
     runs-on: macos-latest

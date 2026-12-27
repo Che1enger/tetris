@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BATTLE_WIDTH, Engine, GREY, MAX_CHARGES, WIDTH, HEIGHT, SIDES, PIECES, bestRow, gridFromString, gridToString } from '../src/game/engine.js';
+import { BATTLE_HEIGHT, BATTLE_WIDTH, Engine, GREY, MAX_CHARGES, WIDTH, HEIGHT, SIDES, PIECES, bestRow, gridFromString, gridToString } from '../src/game/engine.js';
 
 const T = 1, O = 6, I = 7;
 /** Генератор, который всегда выдаёт фигуру данного типа. */
@@ -21,7 +21,7 @@ test('поворот по часовой стрелке и возврат чер
     assert.deepEqual(cells(1), ['1,0', '1,1', '1,2', '2,1']);
     for (let i = 0; i < 4; i++) e.rotate();
     assert.equal(e.piece.rot, 0);
-    assert.equal(e.piece.x, 5);
+    assert.equal(e.piece.x, (WIDTH - 3) / 2, 'фигура появляется посередине');
 });
 
 test('на краю грани фигура переходит на соседнюю, сохраняя столбец', () => {
@@ -42,7 +42,7 @@ test('переход влево с нулевой грани ведёт на п�
 
 test('если соседняя грань занята, фигура остаётся на месте', () => {
     const e = make(O);
-    for (let i = 0; i < 5; i++) e.move(1);
+    while (e.piece.x < WIDTH - 2) e.move(1);
     fillRow(e, 0, [1]);
     fillRow(e, 1, [1]);
     assert.equal(e.move(1), false);
@@ -203,7 +203,7 @@ test('заряды кончаются, копятся за кольца и не 
         assert.equal(e.charges, Math.min(MAX_CHARGES, ring));
     }
     const fight = battle();
-    fillRow(fight, HEIGHT - 1);
+    fillRow(fight, BATTLE_HEIGHT - 1);
     fight.clearRings();
     assert.deepEqual([fight.charges, fight.fillRow()], [0, false], 'в битве заливки нет');
 });
@@ -283,13 +283,13 @@ const greyRow = (e, side, y) => [...e.grid.subarray(e.index(side, 0, y), e.index
 test('битва начинается с четырёх серых рядов с просветом в две клетки', () => {
     const e = battle();
     for (let side = 0; side < SIDES; side++) {
-        for (let y = HEIGHT - 4; y < HEIGHT; y++) {
+        for (let y = BATTLE_HEIGHT - 4; y < BATTLE_HEIGHT; y++) {
             const row = greyRow(e, side, y);
             assert.equal(row.filter(v => v === 0).length, 2);
             assert.equal(row.filter(v => v === GREY).length, BATTLE_WIDTH - 2);
             assert.equal(row.indexOf(0) + 1, row.lastIndexOf(0), 'просвет сплошной');
         }
-        assert.equal(greyRow(e, side, HEIGHT - 5).some(Boolean), false);
+        assert.equal(greyRow(e, side, BATTLE_HEIGHT - 5).some(Boolean), false);
     }
     assert.equal(new Engine().grid.some(Boolean), false, 'в обычной игре их нет');
 });
@@ -298,8 +298,8 @@ test('в битве кольцо отправляет ряд сопернику'
     const events = [];
     const e = battle(events);
     e.grid.fill(0);
-    fillRow(e, HEIGHT - 1, [1, 2, 3]);
-    fillRow(e, HEIGHT - 1, [0], [3, 4]);
+    fillRow(e, BATTLE_HEIGHT - 1, [1, 2, 3]);
+    fillRow(e, BATTLE_HEIGHT - 1, [0], [3, 4]);
     e.hardDrop();
     assert.deepEqual(events.filter(x => x.name === 'attack'), [{ name: 'attack', rows: 1 }]);
     assert.equal(e.score, 100);
@@ -319,11 +319,11 @@ test('присланные ряды поднимают башню, когда ф
     const e = battle(events);
     e.receive(2);
     assert.equal(e.pending, 2);
-    assert.equal(greyRow(e, 0, HEIGHT - 5).some(Boolean), false, 'пока фигура летит, башня не меняется');
+    assert.equal(greyRow(e, 0, BATTLE_HEIGHT - 5).some(Boolean), false, 'пока фигура летит, башня не меняется');
     e.hardDrop();
     assert.equal(e.pending, 0);
-    assert.ok(greyRow(e, 2, HEIGHT - 6).includes(GREY));
-    assert.equal(greyRow(e, 2, HEIGHT - 7).some(Boolean), false);
+    assert.ok(greyRow(e, 2, BATTLE_HEIGHT - 6).includes(GREY));
+    assert.equal(greyRow(e, 2, BATTLE_HEIGHT - 7).some(Boolean), false);
     assert.deepEqual(events.filter(x => x.name === 'rise'), [{ name: 'rise', rows: 2 }]);
 });
 
@@ -332,8 +332,8 @@ test('своё кольцо сначала снимает ряды, идущие
     const e = battle(events);
     e.grid.fill(0);
     e.receive(3);
-    fillRow(e, HEIGHT - 1, [1, 2, 3]);
-    fillRow(e, HEIGHT - 1, [0], [3, 4]);
+    fillRow(e, BATTLE_HEIGHT - 1, [1, 2, 3]);
+    fillRow(e, BATTLE_HEIGHT - 1, [0], [3, 4]);
     e.hardDrop();
     assert.equal(e.pending, 2);
     assert.equal(events.some(x => x.name === 'attack'), false);
@@ -358,8 +358,16 @@ test('в битве скорость растёт со временем, в об
 
 test('серые ряды переживают передачу по сети', () => {
     const { grid } = battle();
-    assert.deepEqual(gridFromString(gridToString(grid), BATTLE_WIDTH), grid);
+    assert.deepEqual(gridFromString(gridToString(grid), BATTLE_WIDTH, BATTLE_HEIGHT), grid);
     assert.equal(gridFromString(gridToString(grid)), null, 'поле классики другого размера');
+});
+
+test('размер поля: классика 11×19, битва 8×20', () => {
+    const [solo, fight] = [new Engine(), battle()];
+    assert.deepEqual([solo.width, solo.height, solo.grid.length], [11, 19, 11 * 19 * SIDES]);
+    assert.deepEqual([fight.width, fight.height, fight.grid.length], [8, 20, 8 * 20 * SIDES]);
+    const old = { ...solo.save(), grid: '0'.repeat(12 * 20 * SIDES) };
+    assert.equal(solo.load(old), false, 'партию на прежнем поле продолжить нельзя');
 });
 
 test('линейка показывает самый заполненный ряд', () => {
@@ -367,7 +375,7 @@ test('линейка показывает самый заполненный ря
     assert.deepEqual(e.bestRow, { y: HEIGHT - 1, filled: 0 });
     fillRow(e, HEIGHT - 1, [0]);
     fillRow(e, HEIGHT - 3, [1, 2], [0]);
-    assert.deepEqual(e.bestRow, { y: HEIGHT - 3, filled: 22 });
+    assert.deepEqual(e.bestRow, { y: HEIGHT - 3, filled: (WIDTH - 1) * 2 });
     fillRow(e, HEIGHT - 5, [1, 2], [0]);
     assert.equal(e.bestRow.y, HEIGHT - 3, 'при равенстве — нижний');
     assert.deepEqual(bestRow(new Uint8Array(160), 5, 8), { y: 7, filled: 0 });

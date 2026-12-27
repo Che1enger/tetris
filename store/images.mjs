@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { attachRealtime } from '../backend/realtime.js';
-import { BATTLE_WIDTH, Engine, HEIGHT, SIDES, gridFromString, gridToString } from '../frontend/src/game/engine.js';
+import { BATTLE_HEIGHT, BATTLE_WIDTH, Engine, SIDES, gridFromString, gridToString } from '../frontend/src/game/engine.js';
 import { PLACE_HEIGHT, PlaceEngine, RING, SHAPES, placeIndex } from '../frontend/src/game/place.js';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -54,14 +54,14 @@ function seeded(seed) {
  * Чем ровнее грань и чем меньше в ней дыр, тем больше число. Крайняя колонка первой грани остаётся пустой:
  * кольца не замыкаются, и башня на картинке растёт.
  */
-function rateSide(grid, width, side) {
+function rateSide({ grid, width, height: rows }, side) {
     let rating = 0;
     const empty = side === 0 ? width - 1 : -1;
     let previous = null;
     for (let x = 0; x < width; x++) {
-        const filled = Array.from({ length: HEIGHT }, (_, y) => grid[(side * HEIGHT + y) * width + x] > 0);
-        const top = filled.indexOf(true) < 0 ? HEIGHT : filled.indexOf(true);
-        const height = HEIGHT - top;
+        const filled = Array.from({ length: rows }, (_, y) => grid[(side * rows + y) * width + x] > 0);
+        const top = filled.indexOf(true) < 0 ? rows : filled.indexOf(true);
+        const height = rows - top;
         if (x === empty) {
             rating -= height * 9;
             continue;
@@ -82,7 +82,7 @@ function copy(engine, piece = engine.piece) {
 /** Лучший ход и кнопки, которыми до него дойти. */
 function findMove(engine) {
     const id = ({ side, x, rot }) => [side, x, rot].join();
-    const before = Array.from({ length: SIDES }, (_, side) => rateSide(engine.grid, engine.width, side));
+    const before = Array.from({ length: SIDES }, (_, side) => rateSide(engine, side));
     const paths = new Map([[id(engine.piece), []]]);
     const queue = [{ ...engine.piece }];
     let best = null;
@@ -91,7 +91,7 @@ function findMove(engine) {
         const path = paths.get(id(piece));
         const landed = copy(engine, piece);
         landed.hardDrop();
-        const rating = rateSide(landed.grid, engine.width, piece.side) - before[piece.side] - path.length * 0.01;
+        const rating = rateSide(landed, piece.side) - before[piece.side] - path.length * 0.01;
         if (!best || rating > best.rating) best = { rating, piece, path };
         for (const [key, act] of [
             ['ArrowLeft', twin => twin.move(-1)],
@@ -183,7 +183,7 @@ function serve(folder) {
 
 // ---------- Съёмка ----------
 
-const classicGame = playClassic(64);
+const classicGame = playClassic(54);
 const placeGame = playPlacement(21);
 
 async function openGame(browser, base, { view: [width, height], top, bottom, width: pixels }, lang, dark) {
@@ -251,7 +251,7 @@ async function playBattle(base, page) {
         if (i === 10) socket.emit('attack', { rows: 3 });
         while (!state?.grid || !state.piece) await page.waitForTimeout(20);
         const engine = new Engine({ battle: true });
-        Object.assign(engine, { grid: gridFromString(state.grid, BATTLE_WIDTH), piece: { ...state.piece }, rings: 0 });
+        Object.assign(engine, { grid: gridFromString(state.grid, BATTLE_WIDTH, BATTLE_HEIGHT), piece: { ...state.piece }, rings: 0 });
         for (const key of findMove(engine).path) await page.keyboard.press(key);
         const seen = turn;
         await page.keyboard.press('Space');

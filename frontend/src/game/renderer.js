@@ -28,6 +28,9 @@ import { SIDE_COLORS, createPalette } from './palette.js';
 const TILE = 0.95;
 export const TILE_DEPTH = 0.55;
 export const QUARTER = Math.PI / 2;
+/** Косинус и синус угла, под которым стоит грань. */
+const COS = [1, 0, -1, 0];
+const SIN = [0, 1, 0, -1];
 const FOV = 26;
 const CLEAR_TIME = 0.95;
 /** Заливка: сколько падает одна фигура, через сколько падает следующая и с какой высоты. */
@@ -37,6 +40,11 @@ const POUR_HEIGHT = 7;
 /** На сколько осколков разлетается клетка кольца и сколько колец взрывается за раз. */
 const SHARDS = 4;
 const MAX_ROWS = 4;
+/** Случайные числа для разлёта осколков: считаем один раз, а не в каждом кадре. */
+const CHAOS = Float32Array.from({ length: 1021 }, Math.random);
+/** Кадр длиннее этого — рывок. После стольких рывков снижаем разрешение. */
+const SLOW_FRAME = 1 / 40;
+const SLOW_LIMIT = 45;
 
 /** Цвета самой башни: на бумаге она чёрная, в тёмной теме — графитовая. */
 const TOWER = {
@@ -69,20 +77,30 @@ export const follow = (value, target, speed, dt) => {
     const next = value + (target - value) * (1 - Math.exp(-speed * dt));
     return Math.abs(target - next) < 0.002 ? target : next;
 };
-/** Повторяемая «случайность» от номера осколка: не нужно хранить состояние каждого. */
-const noise = n => {
-    const x = Math.sin(n * 127.1) * 43758.5453;
-    return x - Math.floor(x);
-};
 
 /** Матрица плитки на грани side: сдвиг в плоскости грани, вынос наружу и масштаб. */
 export function placeTile(mesh, i, side, x, y, z, scale = 1) {
-    const cos = [1, 0, -1, 0][side];
-    const sin = [0, 1, 0, -1][side];
+    const cos = COS[side];
+    const sin = SIN[side];
     const c = cos * scale;
     const s = sin * scale;
     matrix.set(c, 0, s, cos * x + sin * z, 0, scale, 0, y, -s, 0, c, cos * z - sin * x, 0, 0, 0, 1);
     mesh.setMatrixAt(i, matrix);
+}
+
+/** Отправляет видеокарте данные первых count плиток, а не весь запас. */
+function send(attribute, count) {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, count * attribute.itemSize);
+    attribute.needsUpdate = true;
+}
+
+/** Оставляет на экране первые count плиток. */
+function show(mesh, count) {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    send(mesh.instanceMatrix, count);
+    send(mesh.instanceColor, count);
 }
 
 function canvasTexture(size, draw) {
@@ -127,7 +145,9 @@ export class TowerRenderer {
         this.setBlockColor(blockColor);
 
         this.gl = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-        this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        this.gl.debug.checkShaderErrors = false; // проверка останавливает открытие экрана, пока не соберутся шейдеры
+        this.fullRatio = Math.min(window.devicePixelRatio || 1, 2);
+        this.pixelRatio = this.fullRatio;
         this.gl.setPixelRatio(this.pixelRatio);
         this.camera = new PerspectiveCamera(FOV, 1, 1, 200);
         this.scene = new Scene();
@@ -144,6 +164,9 @@ export class TowerRenderer {
         this.cells = new Float32Array(8);
         this.pieceVisible = false;
         this.slowFrames = 0;
+        this.pace = 1 / 60; // средняя длина кадра
+        this.fullPace = 0; // какой она была до снижения разрешения
+        this.adaptive = true;
         this.dirty = true;
 
         this.setTower(size);
@@ -187,27 +210,32 @@ export class TowerRenderer {
         });
         wallTexture.wrapS = wallTexture.wrapT = RepeatWrapping;
         wallTexture.repeat.set(columns, rows);
-        const wall = new MeshBasicMaterial({ map: wallTexture });
-        const trim = new MeshLambertMaterial({ color: theme.trim });
-        const add = (geometry, material, x, y, z) => {
-            const mesh = new Mesh(geometry, material);
-            mesh.position.set(x, y, z);
-            this.tower.add(mesh);
-        };
-        add(new BoxGeometry(columns, rows, columns), wall, 0, 0, 0);
+        const wall = new Mesh(new BoxGeometry(columns, rows, columns), new MeshBasicMaterial({ map: wallTexture }));
 
-        const slab = new BoxGeometry(columns + 1.3, 0.4, columns + 1.3);
-        add(slab, trim, 0, halfH + 0.2, 0);
-        // Порядок граней у BoxGeometry: +x, -x, верх, низ, +z, -z.
-        const [front, right, back, left] = SIDE_COLORS.map(hex => new MeshBasicMaterial({ color: hex }));
-        add(slab.clone(), [right, left, trim, trim, front, back], 0, -halfH - 0.2, 0);
-        const post = new BoxGeometry(0.4, rows, 0.4);
-        for (const x of [-1, 1]) for (const z of [-1, 1]) add(post, trim, x * (halfW + 0.2), 0, z * (halfW + 0.2));
+        // Рама: верхняя и нижняя плиты и четыре стойки. Это один куб, растянутый шестью способами.
+        const slab = columns + 1.3;
+        const bars = [[0, halfH + 0.2, 0, slab, 0.4, slab], [0, -halfH - 0.2, 0, slab - 0.02, 0.4, slab - 0.02]];
+        for (const x of [-1, 1]) for (const z of [-1, 1]) bars.push([x * (halfW + 0.2), 0, z * (halfW + 0.2), 0.4, rows, 0.4]);
+        const trim = new InstancedMesh(new BoxGeometry(), new MeshLambertMaterial({ color: theme.trim }), bars.length);
+        trim.frustumCulled = false;
+        bars.forEach(([x, y, z, w, h, d], i) => trim.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z)));
+
+        // Цветные полосы вокруг нижней плиты — по одной на грань.
+        const stripes = new PlaneGeometry(slab, 0.4).translate(0, 0, slab / 2);
+        const base = new InstancedMesh(stripes, new MeshBasicMaterial(), SIDES);
+        base.frustumCulled = false;
+        SIDE_COLORS.forEach((hex, side) => {
+            placeTile(base, side, side, 0, -halfH - 0.2, 0);
+            base.setColorAt(side, color.set(hex));
+        });
+        this.tower.add(wall, trim, base);
     }
 
     buildTiles() {
         const { columns } = this;
-        const tile = new RoundedBoxGeometry(TILE, TILE, TILE_DEPTH, 2, 0.13);
+        const tile = new RoundedBoxGeometry(TILE, TILE, TILE_DEPTH, 1, 0.13);
+        // Задняя сторона клетки прижата к стене и не видна. В геометрии она последняя из шести.
+        tile.setDrawRange(0, (tile.attributes.position.count / 6) * 5);
         const gloss = new MeshPhongMaterial({ shininess: 48, specular: '#5a5a5a' });
         const tiles = (count, geometry = tile) => {
             const mesh = new InstancedMesh(geometry, gloss, count);
@@ -217,7 +245,11 @@ export class TowerRenderer {
             return mesh;
         };
         this.settled = tiles(this.grid.length);
-        this.shards = tiles(columns * SIDES * MAX_ROWS * SHARDS, new RoundedBoxGeometry(0.42, 0.42, 0.42, 1, 0.07));
+        /** Номер плитки для каждой клетки поля и её цвет без вспышки. */
+        this.slots = new Int16Array(this.grid.length);
+        this.tones = new Float32Array(this.grid.length * 3);
+        // Осколки мелкие и быстро летят: скругление на них не разглядеть.
+        this.shards = tiles(columns * SIDES * MAX_ROWS * SHARDS, new BoxGeometry(0.4, 0.4, 0.4));
         this.active = tiles(9);
 
         const outline = canvasTexture(64, (ctx, s) => {
@@ -273,7 +305,7 @@ export class TowerRenderer {
         this.grid.set(grid);
         this.clearing = null;
         this.flash = null;
-        this.shards.count = 0;
+        show(this.shards, 0);
         this.drawSettled();
     }
 
@@ -308,7 +340,7 @@ export class TowerRenderer {
 
     lockPiece(grid, placed, distance) {
         this.clearing = null; // новая фигура обрывает прошлую вспышку
-        this.shards.count = 0;
+        show(this.shards, 0);
         this.grid.set(grid);
         this.flash = { cells: new Set(placed), time: 0 };
         this.thud = this.reducedMotion ? 0 : Math.min(0.4, distance * 0.03);
@@ -362,8 +394,8 @@ export class TowerRenderer {
         const moving = this.animate(dt);
         if (!this.dirty && !moving) return false;
         this.dirty = false;
+        this.adaptQuality(dt); // до отрисовки: смена разрешения стирает холст
         this.gl.render(this.scene, this.camera);
-        this.adaptQuality(dt);
         return true;
     }
 
@@ -377,9 +409,11 @@ export class TowerRenderer {
     animate(dt) {
         let moving = false;
         if (this.flash) {
-            this.flash.time += dt / (this.flash.length ?? 0.22);
-            if (this.flash.time >= 1) this.flash = null;
-            this.drawSettled();
+            this.flash.time = Math.min(1, this.flash.time + dt / (this.flash.length ?? 0.22));
+            // Во время заливки клетки падают, а обычная вспышка меняет только цвет.
+            if (this.flash.order) this.drawSettled();
+            else this.paintFlash();
+            if (this.flash.time === 1) this.flash = null;
         }
         if (this.clearing) {
             this.animateClear(dt);
@@ -466,8 +500,9 @@ export class TowerRenderer {
     }
 
     drawSettled(clearedRows = null, fall = 0) {
-        const { grid, settled, flash, columns, rows, halfW, halfH, tileZ, hotRows } = this;
+        const { grid, settled, slots, tones, flash, columns, rows, halfW, halfH, tileZ, hotRows } = this;
         let n = 0;
+        slots.fill(-1);
         for (let side = 0; side < SIDES; side++) {
             if (!this.seen[side]) continue;
             for (let y = 0; y < rows; y++) {
@@ -486,13 +521,26 @@ export class TowerRenderer {
                     color.copy(this.palette[value]);
                     // Готовый на своей грани ряд светлее: ему осталось сомкнуться по кругу.
                     if (hot || (full && this.view.markFullRows)) color.lerp(WHITE, 0.55);
-                    if (flash?.cells.has(start + x)) color.lerp(WHITE, 0.6 * (1 - flash.time));
-                    settled.setColorAt(n++, color);
+                    color.toArray(tones, n * 3);
+                    settled.setColorAt(n, color);
+                    slots[start + x] = n++;
                 }
             }
         }
-        settled.count = n;
-        settled.instanceMatrix.needsUpdate = settled.instanceColor.needsUpdate = true;
+        show(settled, n);
+        if (flash) this.paintFlash();
+        this.dirty = true;
+    }
+
+    /** Только что поставленные клетки светятся и гаснут. */
+    paintFlash() {
+        const { settled, slots, tones, flash } = this;
+        for (const cell of flash.cells) {
+            const slot = slots[cell];
+            if (slot < 0) continue;
+            settled.setColorAt(slot, color.fromArray(tones, slot * 3).lerp(WHITE, 0.6 * (1 - flash.time)));
+        }
+        send(settled.instanceColor, settled.count);
         this.dirty = true;
     }
 
@@ -547,7 +595,9 @@ export class TowerRenderer {
                 const fly = (t - 0.22) / 0.78;
                 for (let s = 0; s < SHARDS; s++) {
                     const id = (k * perimeter + i) * SHARDS + s;
-                    const [a, b, d] = [noise(id + 1), noise(id + 0.37), noise(id + 0.71)];
+                    const a = CHAOS[(id * 3) % CHAOS.length];
+                    const b = CHAOS[(id * 3 + 1) % CHAOS.length];
+                    const d = CHAOS[(id * 3 + 2) % CHAOS.length];
                     const px = x + (s % 2 ? 0.23 : -0.23) + (a - 0.5) * 7 * fly;
                     const py = top + (s < 2 ? 0.23 : -0.23) + (2 + b * 4) * fly - 9 * fly * fly;
                     const pz = tileZ + (1.5 + d * 6) * fly;
@@ -556,10 +606,8 @@ export class TowerRenderer {
                 }
             }
         });
-        settled.count = whole;
-        settled.instanceMatrix.needsUpdate = settled.instanceColor.needsUpdate = true;
-        shards.count = n;
-        shards.instanceMatrix.needsUpdate = shards.instanceColor.needsUpdate = true;
+        show(settled, whole);
+        show(shards, n);
     }
 
     placeShard(i, side, x, y, z, scale, spinX, spinY) {
@@ -570,12 +618,25 @@ export class TowerRenderer {
         this.shards.setMatrixAt(i, matrix.compose(point, rotation, scaling.setScalar(Math.max(0.001, scale))));
     }
 
-    /** На слабых устройствах снижаем разрешение, чтобы сохранить плавность. */
+    /**
+     * На слабых устройствах снижаем разрешение, чтобы сохранить плавность. Если кадры не
+     * ускорились, дело не в нём: например, iPhone в режиме экономии сам держит 30 кадров
+     * в секунду. Тогда возвращаем чёткую картинку.
+     */
     adaptQuality(dt) {
-        this.slowFrames = dt > 1 / 40 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5);
-        if (this.slowFrames < 45 || this.pixelRatio <= 1) return;
+        if (!this.adaptive) return;
+        this.pace += (dt - this.pace) * 0.05;
+        this.slowFrames = dt > SLOW_FRAME ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5);
+        if (this.slowFrames < SLOW_LIMIT) return;
         this.slowFrames = 0;
-        this.pixelRatio = Math.max(1, this.pixelRatio - 0.5);
+        if (this.pixelRatio > 1) {
+            this.fullPace ||= this.pace;
+            this.pixelRatio = Math.max(1, this.pixelRatio - 0.5);
+        } else {
+            this.adaptive = false;
+            if (this.pace < this.fullPace * 0.9) return;
+            this.pixelRatio = this.fullRatio;
+        }
         this.gl.setPixelRatio(this.pixelRatio);
         this.resize(this.width, this.height);
     }
