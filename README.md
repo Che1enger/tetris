@@ -35,7 +35,18 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 
 Настройки сервера проверяет `/api/health`: он отвечает `{"ok":true}` или называет причину, например `MONGODB_URI_MISSING`.
 
-Мобильному приложению нужен полный адрес сервера: соберите его с `VITE_API_URL=https://адрес-проекта`.
+## Сервер битв на Render
+
+Соперники должны попасть на одну и ту же копию сервера: битвы хранятся в памяти процесса. Vercel запускает несколько копий, поэтому для битв нужен отдельный сервер. Это тот же `backend`, развёрнутый по `render.yaml` в одном экземпляре. Сайт, вход и рекорды остаются на Vercel.
+
+1. Откройте https://render.com/deploy?repo=https://github.com/Che1enger/tetris и войдите через GitHub. Файл `render.yaml` должен быть в ветке `main`.
+2. Введите `MONGODB_URI` и `JWT_SECRET` — те же, что в настройках проекта на Vercel. С другим `JWT_SECRET` сервер не узнает вошедших игроков.
+3. Когда сервер запустится, откройте `https://адрес-сервера/api/health`: он должен ответить `{"ok":true}`.
+4. Укажите этот адрес игре: `VITE_SOCKET_URL` в настройках Vercel для сайта и в `frontend/.env.app` для приложений.
+
+Пока `VITE_SOCKET_URL` не задан, битвы идут через сервер на Vercel. Если у сайта появится другой адрес, добавьте его в `ALLOWED_ORIGINS`.
+
+На бесплатном тарифе сервер засыпает после 15 минут без игроков и просыпается около минуты. Игра будит его, когда игрок выбирает «Битву» в меню, и показывает, чего ждёт (`src/lib/battleServer.js`).
 
 ## Как устроен frontend
 
@@ -48,26 +59,33 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 - `src/screens`, `src/ui` — экраны и элементы интерфейса на React. Список режимов — `src/lib/modes.js`, светлая и тёмная тема — `src/lib/theme.js` и переменные в `src/styles/base.css`.
 - `src/admin` — панель администратора (открывается только с localhost).
 
-Сервер битв — `backend/realtime.js`: передаёт соперникам поля и атаки и объявляет победителя. Матчи хранятся в памяти процесса, поэтому ему нужен постоянно работающий хостинг, а не serverless.
+Сервер битв — `backend/realtime.js`: передаёт соперникам поля и атаки и объявляет победителя.
 
-## Сборка для iOS и Android
+## Приложения для iOS и Android
 
-Проект готов к упаковке в [Capacitor](https://capacitorjs.com): адреса приложения уже разрешены на сервере, интерфейс учитывает вырезы экрана, партия сохраняется при сворачивании.
+Приложения собраны на [Capacitor](https://capacitorjs.com): проекты лежат в `frontend/ios` и `frontend/android`, внутри — та же игра. Она работает без сети, интернет нужен только для аккаунта и битв. Вибрация, кнопка «назад» и цвет системных панелей — в `src/lib/native.js`.
+
+**Тестовые версии собирает GitHub Actions** (`.github/workflows/app.yml`) при каждом изменении `frontend`: ставит приложение в эмулятор Android и симулятор iPhone, проверяет, что оно запускается, и делает снимки. Готовый APK лежит в Artifacts на странице сборки.
+
+Собрать на своём компьютере (нужен Node 24 или новее):
 
 ```bash
-cd frontend
-npm install @capacitor/core @capacitor/cli @capacitor/ios @capacitor/android
-npx cap init "Название" com.example.game --web-dir dist
-npm run build
-npx cap add ios && npx cap add android
-npx cap sync
-npx cap open ios   # или android
+cd frontend && npm install && npm run app:sync
 ```
 
-Для iOS нужен Mac с Xcode, для Android — Android Studio.
+```bash
+npx cap open android   # Android Studio 2026.1.4 или новее
+```
+
+```bash
+npx cap open ios       # Mac и Xcode 27 или новее
+```
+
+Адрес сервера для приложений — в `frontend/.env.app`.
 
 Перед публикацией:
 
-- **Название.** «Tetris» — зарегистрированный товарный знак, с ним игру могут удалить из сторов. Название меняется в `src/lib/config.js`, `index.html` и `public/manifest.webmanifest`.
-- **Удаление аккаунта.** App Store и Google Play требуют, чтобы игрок мог удалить аккаунт из приложения. Пока этого нет.
-- **Вибрация на iOS** требует плагина `@capacitor/haptics`, место для него отмечено в `feedback.js`.
+- **Название.** «Tetris» — зарегистрированный товарный знак, с ним игру могут удалить из магазинов. Название меняется в `src/lib/config.js`, `index.html`, `public/manifest.webmanifest`, `capacitor.config.json`, `android/app/src/main/res/values/strings.xml` и `ios/App/App/Info.plist`.
+- **Идентификатор** `com.che1enger.tower` после публикации изменить нельзя. Игроки его почти не видят, с названием он не связан.
+- **Подпись.** `debug.keystore` — общий тестовый ключ. Для Google Play нужен свой, его нельзя хранить в репозитории. Для iPhone нужен аккаунт Apple Developer.
+- **Политика конфиденциальности.** Оба магазина просят ссылку на неё. Удаление аккаунта уже есть в профиле.
