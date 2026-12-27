@@ -5,13 +5,14 @@
 export const isNative = Boolean(globalThis.Capacitor?.isNativePlatform?.());
 
 const ignore = () => {};
-const haptics = isNative ? import('@capacitor/haptics').then(module => module.Haptics) : null;
+// Храним модуль, а не сам плагин: плагин отвечает на любое имя метода, и промис принял бы его за другой промис.
+const haptics = isNative ? import('@capacitor/haptics') : null;
 
 /** @param {'LIGHT' | 'MEDIUM' | 'HEAVY' | 'SUCCESS' | 'WARNING' | 'ERROR'} kind */
 export function haptic(kind) {
     const isImpact = kind === 'LIGHT' || kind === 'MEDIUM' || kind === 'HEAVY';
     haptics
-        ?.then(plugin => (isImpact ? plugin.impact({ style: kind }) : plugin.notification({ type: kind })))
+        ?.then(({ Haptics }) => (isImpact ? Haptics.impact({ style: kind }) : Haptics.notification({ type: kind })))
         .catch(ignore);
 }
 
