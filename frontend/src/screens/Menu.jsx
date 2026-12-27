@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -21,6 +21,10 @@ const Menu = ({ active }) => {
     const navigate = useNavigate();
     const [mode, setMode] = useState(getLastMode);
     const [choosing, setChoosing] = useState(false);
+
+    // Партия сохраняется, когда её экран закрылся, то есть уже после первой отрисовки меню. Поэтому читаем её ещё раз.
+    const [, reread] = useReducer(count => count + 1, 0);
+    useEffect(reread, [reread]);
 
     const { id, path, color } = mode;
     useTopColor(color, active);
