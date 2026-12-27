@@ -1,6 +1,6 @@
 /**
- * Сетевые матчи. Каждый игрок строит свою башню, сервер пересылает состояние
- * сопернику и, когда оба закончили, объявляет победителя по очкам.
+ * Битва двух игроков. Каждый строит свою башню, сервер пересылает её состояние
+ * и атаки сопернику. Проигрывает тот, чья башня переполнилась первой.
  *
  * Данные о матчах живут в памяти процесса, поэтому сервер должен работать
  * постоянно и в одном экземпляре (serverless-хостинг для этого не подходит).
@@ -65,7 +65,7 @@ export function attachRealtime(io, { authenticate, saveMatch }) {
             }
             const match = {
                 id: `${waiting.id}_${socket.id}`,
-                players: [waiting, socket].map(s => ({ ...s.data.user, socket: s, score: 0, finished: false }))
+                players: [waiting, socket].map(s => ({ ...s.data.user, socket: s, score: 0 }))
             };
             waiting = null;
             matches.set(match.id, match);
@@ -77,7 +77,7 @@ export function attachRealtime(io, { authenticate, saveMatch }) {
 
         socket.on('opponent-game-state', data => {
             const seats = findSeats();
-            if (!seats || seats.me.finished || typeof data !== 'object' || data === null) return;
+            if (!seats || typeof data !== 'object' || data === null) return;
             const { piece, color } = data;
             const grid = typeof data.grid === 'string' && data.grid.length === GRID_LENGTH ? data.grid : undefined;
             const score = toScore(data.score);
@@ -85,33 +85,35 @@ export function attachRealtime(io, { authenticate, saveMatch }) {
             seats.opponent.socket.emit('opponent-game-state', { grid, piece, color, score });
         });
 
+        // Замкнутые кольца превращаются в ряды под башней соперника.
+        socket.on('attack', data => {
+            const seats = findSeats();
+            const rows = data?.rows;
+            if (!seats || !Number.isInteger(rows) || rows < 1 || rows > MAX_ATTACK) return;
+            seats.opponent.socket.emit('attack', { rows });
+        });
+
+        // Башня переполнилась: матч сразу выигрывает соперник.
         socket.on('game-over', data => {
             const seats = findSeats();
-            if (!seats || seats.me.finished) return;
+            if (!seats) return;
             const { match, me, opponent } = seats;
             me.score = toScore(data?.score);
-            me.finished = true;
-            opponent.socket.emit('opponent-game-state', { score: me.score });
-            if (!opponent.finished) return;
-            // При равном счёте побеждает тот, кто продержался дольше, то есть закончил последним.
-            if (me.score >= opponent.score) settle(match, me, opponent, false);
-            else settle(match, opponent, me, false);
+            settle(match, opponent, me, false);
         });
 
         socket.on('disconnect', () => {
             if (waiting === socket) waiting = null;
             const seats = findSeats();
-            if (!seats) return;
-            const { match, me, opponent } = seats;
-            // Доигравший до конца игрок может закрыть приложение: его результат уже учтён.
-            if (me.finished) return;
-            settle(match, opponent, me, true);
+            if (seats) settle(seats.match, seats.opponent, seats.me, true);
         });
     });
 
     return { matches };
 }
 
-/** 4 грани × 20 рядов × 12 столбцов, по символу на клетку. */
-const GRID_LENGTH = 960;
+/** Башня битвы: 4 грани × 20 рядов × 8 столбцов, по символу на клетку. */
+const GRID_LENGTH = 640;
+/** Одна фигура замыкает не больше четырёх колец. */
+const MAX_ATTACK = 4;
 const toScore = value => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);

@@ -2,15 +2,14 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    padding: calc(var(--safe-top) + 10px) var(--safe-x) calc(var(--safe-bottom) + 12px);
+    padding: calc(var(--safe-top) + 6px) var(--safe-x) calc(var(--safe-bottom) + 12px);
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
 
-.hud,
-.opponent,
-.controls {
+.game__top,
+.game__bottom {
     width: 100%;
     max-width: 520px;
     margin: 0 auto;
@@ -20,7 +19,11 @@
 .hud {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+}
+
+.hud .icon-button {
+    margin-left: -8px;
 }
 
 .hud__score {
@@ -30,64 +33,111 @@
 }
 
 .hud__label {
-    font-size: 0.8rem;
-    font-weight: 500;
-    line-height: 1.2;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    line-height: 1.3;
+    text-transform: uppercase;
 }
 
 .hud__value {
-    font-size: 1.6rem;
-    font-weight: 800;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    font-size: 1.45rem;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
 }
 
 .hud__next {
     display: grid;
     flex: none;
     justify-items: center;
-    width: 56px;
+    width: 48px;
+    margin-left: 4px;
 }
 
 .preview {
     display: block;
     width: 100%;
-    max-width: 44px;
     aspect-ratio: 1;
 }
 
-.tower-map {
-    display: block;
+.hud__next .preview {
+    width: 42px;
+}
+
+/* Миниатюры четырёх граней: та, что перед игроком, в рамке */
+.strip {
+    display: flex;
     flex: none;
+    gap: 2px;
+}
+
+.strip__frame {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1.5px solid transparent;
+    border-radius: var(--radius);
+}
+
+.strip__frame.is-current {
+    border-color: var(--ink);
+}
+
+.strip__frame canvas {
+    display: block;
+    background: #1b1b1b;
+    border-bottom: 3px solid var(--side);
+}
+
+.strip__frame i {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-style: normal;
+    line-height: 1;
+}
+
+.strip--small canvas {
+    border-bottom-width: 2px;
 }
 
 .opponent {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 8px;
-    padding-top: 8px;
-    padding-bottom: 6px;
-    background: rgba(20, 22, 58, 0.32);
+    gap: 12px;
+    margin-top: 6px;
+    padding: 4px 6px 4px 12px;
+    border-radius: var(--radius);
+    background: var(--stone);
+    transition: background-color 0.15s;
 }
 
-.opponent__info {
-    display: grid;
-    min-width: 0;
+.opponent--hit {
+    background: var(--rust);
+    color: var(--on-color);
 }
 
 .opponent__name {
+    display: grid;
+    min-width: 0;
+    font-family: var(--mono);
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.opponent__name span {
     overflow: hidden;
-    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.opponent__score {
-    font-size: 1.3rem;
-    font-weight: 800;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
+.opponent__name small {
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
 }
 
 .stage {
@@ -106,33 +156,194 @@
     touch-action: none;
 }
 
+/* Реплика над башней, когда кольцо замкнулось */
+.cheers {
+    position: absolute;
+    inset: 16% 0 auto;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
+}
+
+.cheer {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 18px 11px;
+    border-radius: 6px;
+    background: var(--sun);
+    color: var(--on-color);
+    font-family: var(--mono);
+    transform: rotate(-4deg);
+    animation: cheer 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.cheer::after {
+    content: '';
+    position: absolute;
+    top: calc(100% - 1px);
+    left: 34%;
+    border: solid transparent;
+    border-width: 26px 12px 0 4px;
+    border-top-color: var(--sun);
+}
+
+.cheer strong {
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+}
+
+@keyframes cheer {
+    0% {
+        opacity: 0;
+        transform: translateY(26px) rotate(3deg) scale(0.6);
+    }
+
+    22%,
+    78% {
+        opacity: 1;
+        transform: rotate(-4deg);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-18px) rotate(-6deg);
+    }
+}
+
+.incoming {
+    position: absolute;
+    right: calc(50% + min(31vw, 150px));
+    bottom: 7%;
+    display: grid;
+    justify-items: center;
+    min-width: 54px;
+    padding: 6px 8px 7px;
+    border-radius: 5px;
+    background: var(--rust);
+    color: var(--on-color);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-transform: uppercase;
+    animation: warn 0.6s ease-in-out infinite alternate;
+}
+
+/* Хвостик показывает на основание башни, откуда поднимутся ряды */
+.incoming::after {
+    content: '';
+    position: absolute;
+    bottom: 8px;
+    left: calc(100% - 1px);
+    border: solid transparent;
+    border-width: 3px 0 9px 15px;
+    border-left-color: var(--rust);
+}
+
+.incoming strong {
+    font-size: 1.5rem;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+}
+
+@keyframes warn {
+    to {
+        transform: translateX(6px);
+    }
+}
+
+/* Линейка: развёрнутое кольцо башни */
+.ruler {
+    padding-bottom: 12px;
+}
+
+.ruler--turns {
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.ruler__labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ruler__track {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    margin-top: 13px;
+}
+
+.ruler__side {
+    display: flex;
+    flex: 1;
+    height: 17px;
+    box-shadow: 0 4px 0 -1px var(--paper), 0 6px 0 -1px var(--side);
+}
+
+.ruler__side b {
+    position: relative;
+    flex: 1;
+}
+
+.ruler__side b::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 calc(50% - 1px);
+    width: 2px;
+    background: var(--tick);
+}
+
+.ruler__side b.is-filled::before {
+    inset: 0 -0.3px;
+    width: auto;
+    background: var(--sun);
+}
+
+.ruler__pointer {
+    position: absolute;
+    top: -11px;
+    left: 0;
+    z-index: 1;
+    border: solid transparent;
+    border-width: 9px 6px 0;
+    border-top-color: var(--ink);
+    transform: translateX(-50%);
+}
+
 .controls {
     display: grid;
-    grid-template-columns: repeat(4, 1fr) 1.35fr;
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr) 1.5fr;
+    gap: 6px;
 }
 
 .control {
     display: grid;
     place-items: center;
     height: 64px;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: var(--veil);
-    box-shadow: 0 4px 0 rgba(20, 22, 58, 0.45);
-    cursor: pointer;
+    border-radius: var(--radius);
+    background: var(--stone);
     touch-action: none;
 }
 
-.control:last-child {
-    background: #fff;
-    color: var(--ink-deep);
+.control:active {
+    background: var(--stone-press);
 }
 
-.control:active {
-    box-shadow: none;
-    transform: translateY(4px);
+.control--rotate {
+    background: var(--go);
+    color: var(--on-color);
+}
+
+.control--rotate:active {
+    background: var(--go-press);
 }
 
 .control .icon {
@@ -140,7 +351,82 @@
     height: 28px;
 }
 
+/* Лоток «Расстановки» */
+.tray {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.slot {
+    display: grid;
+    place-items: center;
+    height: 104px;
+    border-radius: var(--radius);
+    background: var(--stone);
+    cursor: grab;
+    touch-action: none;
+}
+
+.slot .preview {
+    width: 100%;
+    height: 104px;
+    aspect-ratio: auto;
+}
+
+.slot:disabled {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: default;
+}
+
+.slot--blocked .preview {
+    opacity: 0.28;
+}
+
+.slot--held .preview {
+    opacity: 0;
+}
+
+.floating {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.floating__shape {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.3));
+}
+
 /* С мышью и клавиатурой экранные кнопки только занимают место. */
+@media (max-width: 359px) {
+    .hud {
+        gap: 6px;
+    }
+
+    .hud__value {
+        font-size: 1.2rem;
+    }
+
+    .hud > .strip canvas {
+        width: 21px !important; /* ширину задаёт SideStrip */
+    }
+
+    .hud > .strip .strip__frame {
+        padding: 2px;
+    }
+
+    .hud__next,
+    .hud__next .preview {
+        width: 36px;
+    }
+}
+
 @media (hover: hover) and (pointer: fine) {
     .controls {
         display: none;
@@ -151,139 +437,40 @@
 @media (orientation: landscape) and (max-height: 560px) {
     .game {
         display: grid;
-        grid-template-columns: 210px 1fr 210px;
-        grid-template-rows: auto 1fr;
-        column-gap: 12px;
+        grid-template-columns: 240px minmax(0, 1fr) 250px;
+        column-gap: 8px;
     }
 
     .hud {
         flex-wrap: wrap;
-        align-self: start;
+        row-gap: 14px;
     }
 
     .hud__score {
-        flex-basis: 110px;
-    }
-
-    .opponent {
-        grid-row: 2;
-        flex-wrap: wrap;
-        align-self: start;
+        flex-basis: 130px;
     }
 
     .stage {
-        grid-row: 1 / -1;
-        grid-column: 2;
         margin: 0;
     }
 
-    .controls {
-        grid-row: 1 / -1;
-        grid-column: 3;
-        grid-template-columns: 1fr 1fr;
+    .game__bottom {
         align-self: end;
     }
 
-    .control:last-child {
+    .controls {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .control--rotate {
         grid-column: 1 / -1;
     }
-}
 
-.overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    padding: calc(var(--safe-top) + 16px) 20px calc(var(--safe-bottom) + 16px);
-    overflow-y: auto;
-    background: rgba(20, 22, 58, 0.62);
-    animation: appear 0.18s ease-out;
-}
+    .slot {
+        height: 76px;
+    }
 
-.dialog {
-    display: grid;
-    gap: 12px;
-    width: 100%;
-    max-width: 360px;
-    padding: 24px;
-    border-radius: 18px;
-    background: var(--ink);
-    user-select: text;
-}
-
-.dialog .button:not(.button--primary) {
-    background: #363a72;
-}
-
-.dialog__title {
-    font-size: 1.7rem;
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -0.015em;
-}
-
-.dialog__score {
-    font-size: 4rem;
-    font-weight: 900;
-    line-height: 1;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-}
-
-.dialog__text {
-    margin-bottom: 8px;
-}
-
-.dialog .button--primary {
-    margin-bottom: 6px;
-}
-
-.help {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 10px;
-}
-
-.help__controls {
-    font-weight: 600;
-}
-
-.versus {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-
-.versus dt {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.versus dd {
-    font-size: 2.2rem;
-    font-weight: 800;
-    line-height: 1.1;
-}
-
-.banner {
-    position: fixed;
-    right: 16px;
-    bottom: calc(var(--safe-bottom) + 100px);
-    left: 16px;
-    z-index: 1;
-    display: grid;
-    gap: 2px;
-    max-width: 420px;
-    margin: 0 auto;
-    padding: 16px 20px;
-    border-radius: 14px;
-    background: var(--ink);
-}
-
-@keyframes appear {
-    from {
-        opacity: 0;
+    .slot .preview {
+        height: 76px;
     }
 }

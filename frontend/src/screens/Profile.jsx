@@ -3,29 +3,29 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { isMuted, setMuted } from '../game/feedback';
 import { PIECE_TYPES } from '../game/engine';
-import { createPalette } from '../game/palette';
+import { SWATCHES, createPalette } from '../game/palette';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getBlockColor, setBlockColor } from '../lib/progress';
+import { getThemeChoice, setThemeChoice } from '../lib/theme';
 import { useApi } from '../lib/useApi';
+import Icon from '../ui/Icon';
 import LoadState from '../ui/LoadState';
 import PiecePreview from '../ui/PiecePreview';
 import ScreenHeader from '../ui/ScreenHeader';
 import Segmented from '../ui/Segmented';
-import { useSky } from '../ui/hooks';
 
-const STATS = ['singlePlayerMaxScore', 'networkMaxScore', 'networkWins', 'gamesPlayed'];
-const DEFAULT_COLOR = '#00f0f0';
+const STATS = ['singlePlayerMaxScore', 'placeMaxScore', 'networkWins', 'gamesPlayed'];
 const TYPES = Array.from({ length: PIECE_TYPES }, (_, i) => i + 1);
 
-const Settings = ({ user }) => {
-    const { t, i18n } = useTranslation();
+/** Цвет блоков: разноцветные, один из готовых или любой свой. */
+const BlockColor = ({ user }) => {
+    const { t } = useTranslation();
     const [color, setColor] = useState(() => getBlockColor(user));
-    const [muted, setMutedState] = useState(isMuted);
     const syncTimer = useRef(0);
     const palette = createPalette(color);
 
-    const changeColor = value => {
+    const change = value => {
         setColor(value);
         setBlockColor(user, value);
         if (!user || !value) return;
@@ -36,34 +36,66 @@ const Settings = ({ user }) => {
         }, 500);
     };
 
+    const isCustom = Boolean(color) && !SWATCHES.includes(color);
     return (
-        <section className="settings">
-            <div className="setting">
-                <h2>{t('profile.blocks')}</h2>
-                <Segmented
-                    label={t('profile.blocks')}
-                    value={color ? 'one' : 'multi'}
-                    onChange={mode => changeColor(mode === 'one' ? color || DEFAULT_COLOR : null)}
-                    options={[
-                        ['multi', t('profile.multicolor')],
-                        ['one', t('profile.oneColor')],
-                    ]}
-                />
-                <div className="swatches">
-                    {TYPES.map(type => (
-                        <PiecePreview key={type} type={type} palette={palette} />
-                    ))}
-                    {color && (
-                        <input
-                            type="color"
-                            value={color}
-                            aria-label={t('profile.oneColor')}
-                            onChange={event => changeColor(event.target.value)}
-                        />
-                    )}
-                </div>
+        <section className="setting">
+            <h2>{t('profile.blocks')}</h2>
+            <div className="blocks-preview">
+                {TYPES.map(type => (
+                    <PiecePreview key={type} type={type} palette={palette} />
+                ))}
             </div>
-            <div className="setting">
+            <div className="swatches" role="group" aria-label={t('profile.blocks')}>
+                <button
+                    className="swatch swatch--multi"
+                    aria-pressed={!color}
+                    aria-label={t('profile.multicolor')}
+                    onClick={() => change(null)}
+                />
+                {SWATCHES.map(hex => (
+                    <button
+                        key={hex}
+                        className="swatch"
+                        style={{ '--swatch': hex }}
+                        aria-pressed={color === hex}
+                        aria-label={t('profile.colorNumber', { number: SWATCHES.indexOf(hex) + 1 })}
+                        onClick={() => change(hex)}
+                    />
+                ))}
+                <label className={`swatch swatch--custom${isCustom ? ' is-chosen' : ''}`} style={{ '--swatch': color }}>
+                    <Icon name="dropper" />
+                    <input
+                        type="color"
+                        value={color || SWATCHES[0]}
+                        aria-label={t('profile.ownColor')}
+                        onChange={event => change(event.target.value)}
+                    />
+                </label>
+            </div>
+        </section>
+    );
+};
+
+const Settings = ({ user }) => {
+    const { t, i18n } = useTranslation();
+    const [theme, setTheme] = useState(getThemeChoice);
+    const [muted, setMutedState] = useState(isMuted);
+    return (
+        <>
+            <BlockColor user={user} />
+            <section className="setting">
+                <h2>{t('profile.theme')}</h2>
+                <Segmented
+                    label={t('profile.theme')}
+                    value={theme}
+                    onChange={choice => {
+                        setThemeChoice(choice);
+                        setTheme(choice);
+                    }}
+                    options={['auto', 'light', 'dark'].map(choice => [choice, t(`profile.themes.${choice}`)])}
+                />
+            </section>
+            <section className="setting">
                 <h2>{t('profile.language')}</h2>
                 <Segmented
                     label={t('profile.language')}
@@ -74,7 +106,7 @@ const Settings = ({ user }) => {
                         ['uk', 'Українська'],
                     ]}
                 />
-            </div>
+            </section>
             <label className="setting setting--row">
                 <span>{t('profile.sound')}</span>
                 <input
@@ -87,8 +119,13 @@ const Settings = ({ user }) => {
                     }}
                 />
             </label>
-        </section>
+        </>
     );
+};
+
+const describeMatch = (match, t) => {
+    if (!match.isMultiplayer) return [t(`modes.${match.mode === 'place' ? 'place' : 'classic'}.name`), match.score];
+    return [match.opponentName, t(match.result === 'WIN' ? 'profile.win' : 'profile.loss')];
 };
 
 const Account = () => {
@@ -101,28 +138,27 @@ const Account = () => {
                 <dl className="stats">
                     {STATS.map(key => (
                         <div key={key}>
-                            <dt>{t(`profile.${key}`)}</dt>
                             <dd>{profile.data?.[key] ?? 0}</dd>
+                            <dt>{t(`profile.${key}`)}</dt>
                         </div>
                     ))}
                 </dl>
             </LoadState>
             {!profile.error && (
-                <section>
+                <section className="setting">
                     <h2>{t('profile.history')}</h2>
                     <LoadState request={history}>
                         {history.data?.matches?.length ? (
                             <ul className="history">
-                                {history.data.matches.map((match, i) => (
-                                    <li key={i}>
-                                        <span>{match.isMultiplayer ? match.opponentName : t('profile.solo')}</span>
-                                        <span>
-                                            {match.isMultiplayer
-                                                ? t(match.result === 'WIN' ? 'profile.win' : 'profile.loss')
-                                                : match.score}
-                                        </span>
-                                    </li>
-                                ))}
+                                {history.data.matches.map((match, i) => {
+                                    const [title, outcome] = describeMatch(match, t);
+                                    return (
+                                        <li key={i}>
+                                            <span>{title}</span>
+                                            <strong>{outcome}</strong>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         ) : (
                             <p className="screen__text">{t('profile.noGames')}</p>
@@ -137,21 +173,19 @@ const Account = () => {
 const Profile = () => {
     const { t } = useTranslation();
     const { user, logout } = useAuth();
-    useSky(0);
 
     return (
         <main className="screen">
             <ScreenHeader title={user ? user.username : t('profile.settings')} />
+            {user && <Account />}
             <Settings key={user?.id} user={user} />
             {user ? (
-                <>
-                    <Account />
-                    <button className="button" onClick={logout}>
-                        {t('profile.logout')}
-                    </button>
-                </>
+                <button className="button" onClick={logout}>
+                    {t('profile.logout')}
+                </button>
             ) : (
-                <section>
+                <section className="setting">
+                    <h2>{t('profile.account')}</h2>
                     <p className="screen__text">{t('auth.why')}</p>
                     <Link className="button button--primary" to="/login?next=/profile">
                         {t('auth.login')}

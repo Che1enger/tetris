@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { MODES } from '../lib/modes';
+import ModeArt from '../ui/ModeArt';
 import ScreenHeader from '../ui/ScreenHeader';
-import { useSky } from '../ui/hooks';
+import Segmented from '../ui/Segmented';
 
 async function sendWelcomeEmail(email, content) {
     try {
@@ -62,7 +64,6 @@ const Login = () => {
     const [isRegister, setIsRegister] = useState(false);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    useSky(2);
 
     const next = params.get('next');
     if (user) return <Navigate to={next?.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />;
@@ -93,8 +94,25 @@ const Login = () => {
     const invalid = error?.field;
     return (
         <main className="screen">
-            <ScreenHeader title={title} />
+            <ScreenHeader title={t('auth.title')} />
+            <div className="picture">
+                {MODES.map(mode => (
+                    <ModeArt key={mode.id} mode={mode.id} />
+                ))}
+            </div>
             <p className="screen__text">{t('auth.why')}</p>
+            <Segmented
+                label={t('auth.title')}
+                value={isRegister ? 'register' : 'login'}
+                onChange={tab => {
+                    setIsRegister(tab === 'register');
+                    setError(null);
+                }}
+                options={[
+                    ['login', t('auth.login')],
+                    ['register', t('auth.register')],
+                ]}
+            />
             <form className="form" onSubmit={submit} noValidate={isRegister}>
                 <Field name="username" autoComplete="username" invalid={invalid} />
                 {isRegister && <Field name="email" type="email" autoComplete="email" invalid={invalid} />}
@@ -112,16 +130,6 @@ const Login = () => {
                 </p>
                 <button className="button button--primary" disabled={busy}>
                     {busy ? t('loading') : title}
-                </button>
-                <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                        setIsRegister(!isRegister);
-                        setError(null);
-                    }}
-                >
-                    {t(isRegister ? 'auth.toLogin' : 'auth.toRegister')}
                 </button>
             </form>
         </main>

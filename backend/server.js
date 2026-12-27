@@ -234,13 +234,40 @@ app.get('/api/leaderboard/single', authenticateToken, async (req, res) => {
         res.status(500).json({ error: 'Internal server error' });
     }
 });
+
+// Получение лидерборда режима «Расстановка»
+app.get('/api/leaderboard/place', authenticateToken, async (req, res) => {
+    try {
+        const topPlayers = await User.find()
+            .sort({ placeMaxScore: -1 })
+            .limit(5)
+            .select('username placeMaxScore');
+
+        res.json({
+            success: true,
+            data: topPlayers.map(player => ({
+                username: player.username,
+                maxScore: player.placeMaxScore || 0
+            }))
+        });
+    } catch (error) {
+        console.error('Ошибка при получении лидерборда расстановки:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 app.get('/test', (req, res) => {
     res.send('Server is working!');
 });
+
+// У каждого одиночного режима свой рекорд
+const SCORE_FIELDS = { classic: 'singlePlayerMaxScore', place: 'placeMaxScore' };
 // Обновление максимального счета для одиночной игры
 app.post('/api/score/update', authenticateToken, async (req, res) => {
     try {
-        const { score } = req.body;
+        const { score, mode = 'classic' } = req.body;
+        const field = Object.hasOwn(SCORE_FIELDS, mode) ? SCORE_FIELDS[mode] : null;
+        if (!field || !Number.isFinite(score)) return res.status(400).json({ message: 'Invalid score' });
         console.log('Updating score for user:', req.user.userId, 'New score:', score);
 
         const user = await User.findById(req.user.userId);
@@ -249,14 +276,14 @@ app.post('/api/score/update', authenticateToken, async (req, res) => {
         }
 
         // Обновляем максимальный счет только если новый счет выше
-        if (score > (user.singlePlayerMaxScore || 0)) {
-            user.singlePlayerMaxScore = score;
+        if (score > (user[field] || 0)) {
+            user[field] = score;
             await user.save();
         }
 
         return res.json({ 
             success: true, 
-            maxScore: user.singlePlayerMaxScore
+            maxScore: user[field]
         });
     } catch (error) {
         console.error('Error updating score:', error);
@@ -320,6 +347,7 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
             email: user.email,
             networkWins: user.networkWins || 0,
             singlePlayerMaxScore: user.singlePlayerMaxScore || 0,
+            placeMaxScore: user.placeMaxScore || 0,
             networkMaxScore: user.networkMaxScore || 0,
             gamesPlayed: totalGamesPlayed
         });
@@ -396,6 +424,7 @@ app.get('/api/matches/history', authenticateToken, async (req, res) => {
                 return {
                     date: game.date,
                     score: game.score,
+                    mode: game.mode,
                     isMultiplayer: false
                 };
             }
@@ -411,7 +440,7 @@ app.get('/api/matches/history', authenticateToken, async (req, res) => {
 // Создание записи об игре
 app.post('/api/games', authenticateToken, async (req, res) => {
     try {
-        const { score, isMultiplayer } = req.body;
+        const { score, isMultiplayer, mode } = req.body;
         const user = await User.findById(req.user.userId);
         
         if (!user) {
@@ -423,6 +452,7 @@ app.post('/api/games', authenticateToken, async (req, res) => {
             player1: user._id,
             score: score,
             isMultiplayer: isMultiplayer,
+            mode: mode === 'place' ? 'place' : 'classic',
             duration: 0 // Можно добавить отслеживание длительности игры
         });
         await gameRecord.save();

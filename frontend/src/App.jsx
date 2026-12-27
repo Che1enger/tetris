@@ -21,18 +21,13 @@ const SignedIn = ({ children }) => {
 
 const App = () => (
     <AuthProvider>
-        <div className="sky" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-        </div>
         <BrowserRouter>
             <Suspense fallback={null}>
                 <Routes>
                     <Route path="/" element={<Menu />} />
                     <Route path="/login" element={<Login />} />
-                    <Route path="/game/single" element={<SoloGame />} />
+                    <Route path="/game/single" element={<SoloGame key="classic" mode="classic" />} />
+                    <Route path="/game/place" element={<SoloGame key="place" mode="place" />} />
                     <Route path="/game/network" element={<SignedIn><OnlineGame /></SignedIn>} />
                     <Route path="/profile" element={<Profile />} />
                     <Route path="/leaderboard" element={<Leaderboard />} />

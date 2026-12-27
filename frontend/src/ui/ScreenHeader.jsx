@@ -7,7 +7,7 @@ const ScreenHeader = ({ title }) => {
     return (
         <header className="screen__header">
             <Link className="icon-button" to="/" aria-label={t('common.back')}>
-                <Icon name="left" />
+                <Icon name="back" />
             </Link>
             <h1 className="screen__title">{title}</h1>
         </header>

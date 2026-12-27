@@ -1,9 +1,12 @@
-/** Цвета глазури по типам фигур: T L J S Z O I. Индекс 0 — пустая клетка. */
-const GLAZES = ['#000000', '#fff1d6', '#f0603a', '#3cc08e', '#48aef0', '#f283ad', '#a585f5', '#ffc53d'];
+/** Цвета блоков по типам фигур: T L J S Z O I, последним — серые ряды битвы. Индекс 0 — пустая клетка. */
+const BLOCKS = ['#000000', '#fe8fd1', '#fb4b4d', '#2fcf8a', '#229cff', '#ff9248', '#b765d1', '#ffcf1f', '#a3a39b'];
+const GREY_BLOCK = BLOCKS[8];
 
-/** Грани башни — четыре времени суток: утро, день, закат, ночь. */
-export const SIDE_COLORS = ['#e08a9b', '#4fa8c4', '#f08a4b', '#4a5fae'];
-export const SIDE_LIGHTS = ['#fff0ec', '#ffffff', '#ffe9d2', '#dfe7ff'];
+/** Грани башни узнаются по цвету: полоса у основания, подпись миниатюры и участок линейки. */
+export const SIDE_COLORS = ['#fcba00', '#0ac267', '#229cff', '#f4511e'];
+
+/** Готовые цвета для настройки «один цвет». */
+export const SWATCHES = ['#fb4b4d', '#ff9248', '#ffcf1f', '#2fcf8a', '#3fd9c2', '#229cff', '#b765d1', '#fe8fd1'];
 
 /** Оттенки одного цвета, чтобы соседние фигуры не сливались. */
 const SHADES = [0, 0, 0.22, -0.16, 0.12, -0.08, 0.32, -0.24];
@@ -16,10 +19,11 @@ const toHex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '
  * @returns {string[]} цвет для каждого значения клетки
  */
 export function createPalette(color) {
-    if (!/^#[0-9a-f]{6}$/i.test(color || '')) return GLAZES;
+    if (!/^#[0-9a-f]{6}$/i.test(color || '')) return BLOCKS;
     const base = parse(color);
-    return SHADES.map(k => {
+    const shades = SHADES.map(k => {
         const target = k < 0 ? 0 : 255;
         return toHex(base.map(v => v + (target - v) * Math.abs(k)));
     });
+    return [...shades, GREY_BLOCK];
 }

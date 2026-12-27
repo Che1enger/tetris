@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { gridFromString } from '../game/engine';
+import { BATTLE_WIDTH, HEIGHT, gridFromString } from '../game/engine';
+import { feedback } from '../game/feedback';
 import { createPalette } from '../game/palette';
 import { useAuth } from '../lib/auth';
 import { SOCKET_URL } from '../lib/config';
@@ -10,25 +11,26 @@ import { getBlockColor } from '../lib/progress';
 import { storage } from '../lib/storage';
 import Dialog from '../ui/Dialog';
 import GameView from '../ui/GameView';
-import TowerMap from '../ui/TowerMap';
-import { useSky } from '../ui/hooks';
+import ModeArt from '../ui/ModeArt';
+import SideStrip from '../ui/SideStrip';
 
 /** Чаще слать положение фигуры нет смысла: соперник видит её на маленькой карте. */
 const SEND_EVERY = 80;
 
 const Searching = ({ onCancel }) => {
     const { t } = useTranslation();
-    useSky(3);
     return (
         <main className="screen screen--center">
-            <div className="searching" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
+            <div className="searching">
+                <ModeArt mode="battle" />
             </div>
             <h1 className="screen__title">{t('online.searching')}</h1>
             <p className="screen__text">{t('online.searchingHint')}</p>
+            <ul className="rules">
+                <li>{t('help.battle.rule1')}</li>
+                <li>{t('help.battle.rule2')}</li>
+                <li>{t('help.battle.rule3')}</li>
+            </ul>
             <button className="button" onClick={onCancel}>
                 {t('online.cancel')}
             </button>
@@ -36,14 +38,13 @@ const Searching = ({ onCancel }) => {
     );
 };
 
-const Match = ({ socket, match, blockColor, result, onNext, onLeave }) => {
+const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }) => {
     const { t } = useTranslation();
     const session = useRef(null);
-    const opponentMap = useRef(null);
-    const [opponentScore, setOpponentScore] = useState(0);
-    const [finished, setFinished] = useState(null);
+    const opponentStrip = useRef(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const [opponentColor, setOpponentColor] = useState(null);
+    const [hit, setHit] = useState(0); // сколько наших рядов летит к сопернику
     const opponentPalette = useMemo(() => createPalette(opponentColor), [opponentColor]);
 
     useEffect(() => {
@@ -53,14 +54,23 @@ const Match = ({ socket, match, blockColor, result, onNext, onLeave }) => {
     useEffect(() => {
         let grid = null;
         const onState = data => {
-            grid = gridFromString(data.grid) ?? grid;
-            if (grid) opponentMap.current?.draw(grid, data.piece);
-            setOpponentScore(Number(data.score) || 0);
+            grid = gridFromString(data.grid, BATTLE_WIDTH) ?? grid;
+            if (grid) opponentStrip.current?.draw(grid, { side: data.piece?.side, piece: data.piece });
             if (data.color !== undefined) setOpponentColor(data.color);
         };
+        const onAttack = ({ rows }) => {
+            feedback('incoming');
+            session.current?.receive(rows);
+        };
+        // Соперник мог начать раньше, чем открылся этот экран.
+        if (lastState.current) onState(lastState.current);
         socket.on('opponent-game-state', onState);
-        return () => socket.off('opponent-game-state', onState);
-    }, [socket]);
+        socket.on('attack', onAttack);
+        return () => {
+            socket.off('opponent-game-state', onState);
+            socket.off('attack', onAttack);
+        };
+    }, [socket, lastState]);
 
     const outbox = useRef({ timer: 0, grid: false });
     useEffect(() => {
@@ -87,45 +97,70 @@ const Match = ({ socket, match, blockColor, result, onNext, onLeave }) => {
 
     const handleChange = useCallback(
         state => {
-            if (!state.over) return;
-            setFinished(state.score);
-            socket.emit('game-over', { gameId: match.gameId, score: state.score });
+            if (state.over) socket.emit('game-over', { gameId: match.gameId, score: state.score });
         },
         [socket, match.gameId],
     );
+
+    const handleAttack = useCallback(
+        rows => {
+            socket.emit('attack', { gameId: match.gameId, rows });
+            setHit(rows);
+        },
+        [socket, match.gameId],
+    );
+    useEffect(() => {
+        if (!hit) return undefined;
+        const timer = setTimeout(() => setHit(0), 1800);
+        return () => clearTimeout(timer);
+    }, [hit]);
 
     useEffect(() => {
         if (result) session.current?.pause();
     }, [result]);
 
     const opponent = (
-        <section className="opponent">
-            <div className="opponent__info">
-                <span className="opponent__name">{match.opponent}</span>
-                <output className="opponent__score">{opponentScore}</output>
-            </div>
-            <TowerMap ref={opponentMap} cell={2.4} palette={opponentPalette} label={match.opponent} />
+        <section className={`opponent${hit ? ' opponent--hit' : ''}`}>
+            <p className="opponent__name">
+                <span>{match.opponent}</span>
+                <small>{hit ? t('battle.sent', { count: hit }) : t('battle.opponent')}</small>
+            </p>
+            <SideStrip
+                ref={opponentStrip}
+                width={BATTLE_WIDTH}
+                height={HEIGHT}
+                cell={1.8}
+                palette={opponentPalette}
+                label={match.opponent}
+                small
+            />
         </section>
     );
 
     return (
         <GameView
             ref={session}
+            battle
             blockColor={blockColor}
             opponent={opponent}
             onChange={handleChange}
             onBoard={handleBoard}
+            onAttack={handleAttack}
             onPause={() => setMenuOpen(open => !open)}
         >
             {result ? (
-                <Dialog title={result.won ? t('online.won') : t('online.lost', { name: match.opponent })}>
-                    {result.forfeit && <p className="dialog__text">{t('online.forfeit', { name: match.opponent })}</p>}
+                <Dialog title={t(result.won ? 'online.won' : 'online.lost')}>
+                    <p className="dialog__text">
+                        {t(result.forfeit ? 'online.forfeit' : result.won ? 'online.wonHint' : 'online.lostHint', {
+                            name: match.opponent,
+                        })}
+                    </p>
                     <dl className="versus">
-                        <div>
+                        <div className={result.won ? 'is-winner' : undefined}>
                             <dt>{t('online.you')}</dt>
                             <dd>{result.myScore}</dd>
                         </div>
-                        <div>
+                        <div className={result.won ? undefined : 'is-winner'}>
                             <dt>{match.opponent}</dt>
                             <dd>{result.opponentScore}</dd>
                         </div>
@@ -137,22 +172,17 @@ const Match = ({ socket, match, blockColor, result, onNext, onLeave }) => {
                         {t('common.menu')}
                     </button>
                 </Dialog>
-            ) : menuOpen ? (
-                <Dialog title={t('common.menu')}>
-                    <p className="dialog__text">{t('online.leaveHint')}</p>
-                    <button className="button button--primary" onClick={() => setMenuOpen(false)}>
-                        {t('online.keepPlaying')}
-                    </button>
-                    <button className="button" onClick={onLeave}>
-                        {t('online.leave')}
-                    </button>
-                </Dialog>
             ) : (
-                finished !== null && (
-                    <div className="banner" role="status">
-                        <strong>{t('online.waiting', { score: finished })}</strong>
-                        <span>{t('online.waitingHint', { name: match.opponent })}</span>
-                    </div>
+                menuOpen && (
+                    <Dialog title={t('online.leaveTitle')}>
+                        <p className="dialog__text">{t('online.leaveHint')}</p>
+                        <button className="button button--primary" onClick={() => setMenuOpen(false)}>
+                            {t('online.keepPlaying')}
+                        </button>
+                        <button className="button" onClick={onLeave}>
+                            {t('online.leave')}
+                        </button>
+                    </Dialog>
                 )
             )}
         </GameView>
@@ -169,6 +199,7 @@ const OnlineGame = () => {
     const [result, setResult] = useState(null);
     const [failure, setFailure] = useState(null); // failed | expired
     const userId = user.id;
+    const lastState = useRef(null);
 
     useEffect(() => {
         const socket = io(SOCKET_URL || window.location.origin, {
@@ -182,11 +213,15 @@ const OnlineGame = () => {
         setMatch(null);
         setResult(null);
         setFailure(null);
+        lastState.current = null;
 
         let settled = false;
         socket.on('connect', () => socket.emit('find-opponent'));
         socket.on('connect_error', error => setFailure(error.message === 'unauthorized' ? 'expired' : 'failed'));
         socket.on('opponent-found', data => setMatch({ gameId: data.gameId, opponent: data.opponent.username }));
+        socket.on('opponent-game-state', data => {
+            lastState.current = { ...data, grid: data.grid ?? lastState.current?.grid };
+        });
         socket.on('game-over', data => {
             settled = true;
             const won = data.winnerId === userId;
@@ -237,6 +272,7 @@ const OnlineGame = () => {
             key={match.gameId}
             socket={connection}
             match={match}
+            lastState={lastState}
             blockColor={getBlockColor(user)}
             result={result}
             onNext={retry}

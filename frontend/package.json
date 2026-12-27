@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
-    "@fontsource-variable/rubik": "^5.3.1",
+    "@fontsource-variable/bitter": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
     "axios": "^1.7.7",
     "chart.js": "^4.4.9",
     "i18next": "^24.0.5",

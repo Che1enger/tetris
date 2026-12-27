@@ -74,47 +74,49 @@ test('состояние доходит до соперника, лишнее о
     const { pair } = await start(t);
     const { ann, bob } = await pair();
     const state = once(bob, 'opponent-game-state');
-    ann.emit('opponent-game-state', { grid: '0'.repeat(960), piece: { type: 1 }, score: 100, junk: 'x' });
-    assert.deepEqual(await state, { grid: '0'.repeat(960), piece: { type: 1 }, score: 100 });
+    ann.emit('opponent-game-state', { grid: '0'.repeat(640), piece: { type: 1 }, score: 100, junk: 'x' });
+    assert.deepEqual(await state, { grid: '0'.repeat(640), piece: { type: 1 }, score: 100 });
     const broken = once(bob, 'opponent-game-state');
     ann.emit('opponent-game-state', { grid: 'короткая', piece: null, score: -5 });
     assert.deepEqual(await broken, { piece: null, score: 0 });
 });
 
-test('побеждает больший счёт, матч сохраняется один раз', async t => {
+test('атака доходит до соперника, неверная отбрасывается', async t => {
+    const { pair } = await start(t);
+    const { ann, bob } = await pair();
+    const received = [];
+    bob.on('attack', data => received.push(data));
+    for (const rows of [0, 5, 1.5, '2', null]) ann.emit('attack', { rows });
+    ann.emit('attack');
+    ann.emit('attack', { rows: 2, junk: 'x' });
+    await settled();
+    assert.deepEqual(received, [{ rows: 2 }]);
+});
+
+test('побеждает тот, чья башня держится дольше, даже с меньшим счётом', async t => {
     const { pair, saved, matches } = await start(t);
     const { ann, bob } = await pair();
+    bob.emit('opponent-game-state', { grid: '0'.repeat(640), piece: null, score: 200 });
+    await once(ann, 'opponent-game-state');
     const results = Promise.all([once(ann, 'game-over'), once(bob, 'game-over')]);
     ann.emit('game-over', { score: 300 });
     ann.emit('game-over', { score: 900 }); // повтор не учитывается
-    await once(bob, 'opponent-game-state');
-    bob.emit('game-over', { score: 200 });
     const [forAnn, forBob] = await results;
     assert.deepEqual(forAnn, forBob);
-    assert.equal(forAnn.winnerId, '1');
+    assert.equal(forAnn.winnerId, '2');
     assert.equal(forAnn.forfeit, false);
     ann.disconnect();
     await settled();
     assert.deepEqual(saved, [
-        { winner: { id: '1', username: 'ann', score: 300 }, loser: { id: '2', username: 'bob', score: 200 } },
+        { winner: { id: '2', username: 'bob', score: 200 }, loser: { id: '1', username: 'ann', score: 300 } },
     ]);
     assert.equal(matches.size, 0);
-});
-
-test('при равном счёте побеждает закончивший последним', async t => {
-    const { pair } = await start(t);
-    const { ann, bob } = await pair();
-    bob.emit('game-over', { score: 100 });
-    await once(ann, 'opponent-game-state');
-    const result = once(ann, 'game-over');
-    ann.emit('game-over', { score: 100 });
-    assert.equal((await result).winner, 'ann');
 });
 
 test('вышедший из матча проигрывает, даже если счёт у него больше', async t => {
     const { pair, saved } = await start(t);
     const { ann, bob } = await pair();
-    ann.emit('opponent-game-state', { grid: '0'.repeat(960), piece: null, score: 500 });
+    ann.emit('opponent-game-state', { grid: '0'.repeat(640), piece: null, score: 500 });
     await once(bob, 'opponent-game-state');
     const result = once(bob, 'game-over');
     ann.disconnect();
@@ -124,14 +126,15 @@ test('вышедший из матча проигрывает, даже если
     assert.equal(saved.length, 1);
 });
 
-test('доигравший может закрыть приложение: матч решают очки', async t => {
+test('после матча можно сразу искать следующий', async t => {
     const { pair } = await start(t);
     const { ann, bob } = await pair();
-    ann.emit('game-over', { score: 400 });
-    await once(bob, 'opponent-game-state');
-    ann.disconnect();
-    await settled();
-    const result = once(bob, 'game-over');
-    bob.emit('game-over', { score: 100 });
-    assert.equal((await result).winner, 'ann');
+    const over = Promise.all([once(ann, 'game-over'), once(bob, 'game-over')]);
+    ann.emit('game-over', { score: 0 });
+    await over;
+    ann.emit('find-opponent');
+    await once(ann, 'waiting-for-opponent');
+    const found = once(ann, 'opponent-found');
+    bob.emit('find-opponent');
+    assert.equal((await found).opponent.username, 'bob');
 });

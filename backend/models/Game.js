@@ -29,6 +29,12 @@ const gameSchema = new mongoose.Schema({
     isMultiplayer: {
         type: Boolean,
         default: false
+    },
+    // Режим одиночной партии
+    mode: {
+        type: String,
+        enum: ['classic', 'place'],
+        default: 'classic'
     }
 });
 

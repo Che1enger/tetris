@@ -29,6 +29,10 @@ const UserSchema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    placeMaxScore: {
+        type: Number,
+        default: 0
+    },
     networkMaxScore: {
         type: Number,
         default: 0
