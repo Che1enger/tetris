@@ -1,4 +1,5 @@
 /** Тема оформления: как в системе, светлая или тёмная. */
+import { paintSystemBars } from './native';
 import { storage } from './storage';
 
 const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -15,6 +16,7 @@ export function applyTheme() {
     const theme = getTheme();
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BACKGROUND[theme]);
+    paintSystemBars(theme);
 }
 
 export function setThemeChoice(choice) {

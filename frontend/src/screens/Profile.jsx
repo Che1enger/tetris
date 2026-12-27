@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth';
 import { getBlockColor, setBlockColor } from '../lib/progress';
 import { getThemeChoice, setThemeChoice } from '../lib/theme';
 import { useApi } from '../lib/useApi';
+import Dialog from '../ui/Dialog';
 import Icon from '../ui/Icon';
 import LoadState from '../ui/LoadState';
 import PiecePreview from '../ui/PiecePreview';
@@ -125,7 +126,7 @@ const Settings = ({ user }) => {
 
 const describeMatch = (match, t) => {
     if (!match.isMultiplayer) return [t(`modes.${match.mode === 'place' ? 'place' : 'classic'}.name`), match.score];
-    return [match.opponentName, t(match.result === 'WIN' ? 'profile.win' : 'profile.loss')];
+    return [match.opponentName ?? t('profile.deletedPlayer'), t(match.result === 'WIN' ? 'profile.win' : 'profile.loss')];
 };
 
 const Account = () => {
@@ -170,9 +171,58 @@ const Account = () => {
     );
 };
 
+const DeleteAccount = ({ onClose }) => {
+    const { t } = useTranslation();
+    const { deleteAccount } = useAuth();
+    const [error, setError] = useState(null);
+    const [busy, setBusy] = useState(false);
+
+    const submit = async event => {
+        event.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+            await deleteAccount(new FormData(event.currentTarget).get('password'));
+        } catch (failure) {
+            const wrong = failure.code === 'auth.invalidPassword';
+            setError(wrong ? 'profile.wrongPassword' : failure.status ? 'errors.server' : 'errors.offline');
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog title={t('profile.deleteTitle')} onClose={onClose}>
+            <p className="dialog__text">{t('profile.deleteHint')}</p>
+            <form className="form" onSubmit={submit}>
+                <label className="field">
+                    <span>{t('auth.password')}</span>
+                    <input
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        aria-invalid={Boolean(error)}
+                        aria-describedby="delete-error"
+                        required
+                    />
+                </label>
+                <p id="delete-error" className="form__error" role="alert">
+                    {error && t(error)}
+                </p>
+                <button className="button button--danger" disabled={busy}>
+                    {busy ? t('loading') : t('profile.deleteForever')}
+                </button>
+                <button type="button" className="button" onClick={onClose}>
+                    {t('profile.keepAccount')}
+                </button>
+            </form>
+        </Dialog>
+    );
+};
+
 const Profile = () => {
     const { t } = useTranslation();
     const { user, logout } = useAuth();
+    const [deleting, setDeleting] = useState(false);
 
     return (
         <main className="screen">
@@ -180,9 +230,14 @@ const Profile = () => {
             {user && <Account />}
             <Settings key={user?.id} user={user} />
             {user ? (
-                <button className="button" onClick={logout}>
-                    {t('profile.logout')}
-                </button>
+                <>
+                    <button className="button" onClick={logout}>
+                        {t('profile.logout')}
+                    </button>
+                    <button className="link-button" onClick={() => setDeleting(true)}>
+                        {t('profile.delete')}
+                    </button>
+                </>
             ) : (
                 <section className="setting">
                     <h2>{t('profile.account')}</h2>
@@ -192,6 +247,7 @@ const Profile = () => {
                     </Link>
                 </section>
             )}
+            {user && deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
         </main>
     );
 };

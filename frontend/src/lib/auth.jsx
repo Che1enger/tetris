@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { forgetPlayer } from './progress';
 import { storage } from './storage';
 
 const AuthContext = createContext(null);
@@ -23,6 +24,15 @@ export const AuthProvider = ({ children }) => {
         setUser(user);
     }, []);
 
+    const deleteAccount = useCallback(
+        async password => {
+            await api('/profile/delete', { password });
+            forgetPlayer(user);
+            logout();
+        },
+        [user, logout],
+    );
+
     // Интерфейс не ждёт этой проверки. Без сети или при сбое сервера игрок
     // остаётся в аккаунте; выходим, только если токен действительно отклонён.
     useEffect(() => {
@@ -43,8 +53,9 @@ export const AuthProvider = ({ children }) => {
             logout,
             login: credentials => signIn('/login', credentials),
             register: credentials => signIn('/register', credentials),
+            deleteAccount,
         }),
-        [user, logout, signIn],
+        [user, logout, signIn, deleteAccount],
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

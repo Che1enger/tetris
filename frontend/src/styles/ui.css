@@ -35,6 +35,27 @@
     background: var(--go-press);
 }
 
+.button--danger {
+    background: var(--rust);
+    color: var(--on-color);
+    font-weight: 600;
+}
+
+.button--danger:active {
+    background: #d8410f;
+}
+
+/* Редкое действие: видно, но не спорит с кнопками */
+.link-button {
+    justify-self: center;
+    min-height: 44px;
+    padding: 0 12px;
+    color: var(--muted);
+    font-size: 0.95rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
 .button--square {
     flex: none;
     width: 64px;
@@ -670,6 +691,12 @@
 }
 
 /* Поиск соперника */
+.searching__status {
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+}
+
 .searching {
     position: relative;
     overflow: hidden;

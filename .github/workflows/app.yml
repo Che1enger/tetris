@@ -1,0 +1,89 @@
+name: Приложение
+
+# Собирает тестовые версии для Android и iOS и проверяет, что они запускаются.
+# Готовый APK лежит в Artifacts на странице сборки.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/app.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync android
+      - name: Собрать APK
+        working-directory: frontend/android
+        run: ./gradlew assembleDebug --no-daemon --console=plain
+      - uses: actions/upload-artifact@v5
+        with:
+          name: tetris-android
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Запустить в эмуляторе
+        run: bash scripts/smoke-android.sh android/app/build/outputs/apk/debug/app-debug.apk screenshots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screenshots-android
+          path: frontend/screenshots
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync ios
+      - name: Выбрать новейший Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Собрать для симулятора
+        run: >
+          xcodebuild build -quiet
+          -project ios/App/App.xcodeproj -scheme App -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO
+      - name: Запустить в симуляторе
+        run: bash scripts/smoke-ios.sh build-ios/Build/Products/Debug-iphonesimulator/App.app screenshots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screenshots-ios
+          path: frontend/screenshots

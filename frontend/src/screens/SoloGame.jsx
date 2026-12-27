@@ -10,6 +10,7 @@ import Dialog from '../ui/Dialog';
 import GameView from '../ui/GameView';
 import Help from '../ui/Help';
 import PlaceView from '../ui/PlaceView';
+import { useBackButton } from '../ui/hooks';
 
 /** Рекорд и запись о партии. Сбой сети не мешает играть: рекорд уже сохранён на устройстве. */
 async function submitResult(mode, score) {
@@ -81,6 +82,9 @@ const SoloGame = ({ mode }) => {
     const togglePause = () =>
         setPhase(current => ({ playing: 'paused', paused: 'playing' })[current] ?? current);
 
+    useBackButton(togglePause, phase === 'playing');
+    const toMenu = () => navigate('/');
+
     const closeHelp = () => {
         storage.set(HELP_SEEN[mode], '1');
         setPhase(helpFromPause ? 'paused' : 'playing');
@@ -113,7 +117,7 @@ const SoloGame = ({ mode }) => {
                 <Help mode={mode} onClose={closeHelp} action={t(helpFromPause ? 'help.close' : 'help.start')} />
             )}
             {phase === 'paused' && (
-                <Dialog title={t('game.paused')}>
+                <Dialog title={t('game.paused')} onBack={toMenu}>
                     <button className="button button--primary" onClick={togglePause}>
                         {t('game.resume')}
                     </button>
@@ -133,14 +137,14 @@ const SoloGame = ({ mode }) => {
                         <button className="button" onClick={toggleSound}>
                             {t(muted ? 'game.soundOn' : 'game.soundOff')}
                         </button>
-                        <button className="button" onClick={() => navigate('/')}>
+                        <button className="button" onClick={toMenu}>
                             {t('common.menu')}
                         </button>
                     </div>
                 </Dialog>
             )}
             {phase === 'over' && (
-                <Dialog title={t(result.isRecord ? 'game.newBest' : `game.over.${mode}`)}>
+                <Dialog title={t(result.isRecord ? 'game.newBest' : `game.over.${mode}`)} onBack={toMenu}>
                     <p className="dialog__score">{result.score}</p>
                     <p className="dialog__text">
                         {t('game.rings', { count: result.rings })}
@@ -150,7 +154,7 @@ const SoloGame = ({ mode }) => {
                     <button className="button button--primary" onClick={restart}>
                         {t('game.playAgain')}
                     </button>
-                    <button className="button" onClick={() => navigate('/')}>
+                    <button className="button" onClick={toMenu}>
                         {t('common.menu')}
                     </button>
                 </Dialog>

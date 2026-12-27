@@ -318,10 +318,19 @@
     transform: translateX(-50%);
 }
 
+/* Три группы под большие пальцы: опустить | сдвинуть | повернуть */
 .controls {
     display: grid;
-    grid-template-columns: repeat(4, 1fr) 1.5fr;
-    gap: 6px;
+    grid-template-columns: 0.9fr 0.9fr 6px 1.25fr 1.25fr 6px 1.45fr;
+    gap: 5px;
+}
+
+.control--left {
+    grid-column: 4;
+}
+
+.control--rotate {
+    grid-column: 7;
 }
 
 .control {
@@ -335,6 +344,12 @@
 
 .control:active {
     background: var(--stone-press);
+}
+
+/* Сброс выглядит иначе: контур вместо заливки */
+.control--drop {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--tick);
 }
 
 .control--rotate {
@@ -460,6 +475,16 @@
 
     .controls {
         grid-template-columns: 1fr 1fr;
+    }
+
+    .control--left {
+        grid-column: 1;
+    }
+
+    .control--drop,
+    .control--down {
+        height: 52px;
+        margin-bottom: 9px;
     }
 
     .control--rotate {
