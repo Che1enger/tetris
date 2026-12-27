@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BATTLE_WIDTH, Engine, GREY, WIDTH, HEIGHT, SIDES, PIECES, bestRow, gridFromString, gridToString } from '../src/game/engine.js';
+import { BATTLE_WIDTH, Engine, GREY, MAX_CHARGES, WIDTH, HEIGHT, SIDES, PIECES, bestRow, gridFromString, gridToString } from '../src/game/engine.js';
 
 const T = 1, O = 6, I = 7;
 /** Генератор, который всегда выдаёт фигуру данного типа. */
@@ -147,45 +147,131 @@ test('случайные партии не ломают поле', () => {
     }
 });
 
-test('заполнение ряда: только нижний ряд текущей грани, затем следующий', () => {
-    const events = [];
-    const e = make(O, events);
-    e.grid[cellIndex(0, 3, HEIGHT - 1)] = T;
-    assert.equal(e.fillRow(), true);
-    assert.equal(e.grid[cellIndex(0, 3, HEIGHT - 1)], T, 'старый блок остаётся');
-    assert.equal(events.find(event => event.name === 'fill').placed.length, WIDTH - 1);
-    assert.deepEqual([0, 1, 2, 3].map(side => e.isRowFull(side, HEIGHT - 1)), [true, false, false, false]);
-    e.fillRow();
-    assert.equal(e.isRowFull(0, HEIGHT - 2), true);
-    assert.equal(e.score, 0);
-    assert.equal(e.assisted, true);
+/** Башня без «висячих» клеток: под каждой стоит другая или пол. */
+const isSolid = e =>
+    [...e.grid].every((v, i) => !v || Math.floor(i / e.width) % HEIGHT === HEIGHT - 1 || e.grid[i + e.width]);
+const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+test('заливка закрывает нижний ряд грани случайными фигурами и тратит заряд', () => {
+    const kinds = new Set();
+    for (let seed = 1; seed <= 60; seed++) {
+        const events = [];
+        const e = new Engine({ random: seeded(seed), onEvent: (name, data) => events.push({ name, ...data }) });
+        e.grid[cellIndex(0, 3, HEIGHT - 1)] = GREY;
+        assert.equal(e.fillRow(), true);
+        assert.equal(e.grid[cellIndex(0, 3, HEIGHT - 1)], GREY, 'старый блок остаётся');
+        assert.deepEqual([0, 1, 2, 3].map(side => e.isRowFull(side, HEIGHT - 1)), [true, false, false, false]);
+        assert.ok(isSolid(e), 'под фигурами нет новых дыр');
+        assert.deepEqual([e.charges, e.score], [1, 0]);
+        for (const cells of events.find(event => event.name === 'fill').pieces) {
+            assert.equal(cells.length, 4, 'в ряд встают целые фигуры');
+            assert.equal(new Set(cells.map(cell => e.grid[cell])).size, 1);
+            kinds.add(e.grid[cells[0]]);
+        }
+    }
+    assert.equal(kinds.size, 7, 'встречаются все виды фигур');
 });
 
-test('ряд, заполненный на четвёртой грани, замыкает кольцо', () => {
+test('дыру под блоком заливка закрывает одной клеткой', () => {
+    const e = make(O);
+    fillRow(e, HEIGHT - 1, [0], [4]);
+    fillRow(e, HEIGHT - 2, [0], [9]);
+    e.fillRow();
+    assert.equal(e.isRowFull(0, HEIGHT - 1), true);
+    assert.equal(e.isRowFull(0, HEIGHT - 2), false);
+    assert.equal(e.grid.filter(Boolean).length, WIDTH * 2 - 1);
+});
+
+test('заливка на четвёртой грани замыкает кольцо и возвращает заряд', () => {
     const e = make(O);
     fillRow(e, HEIGHT - 1, [1, 2, 3]);
+    fillRow(e, HEIGHT - 1, [0], [6, 7]);
     e.grid[cellIndex(2, 5, HEIGHT - 2)] = T;
     e.fillRow();
-    assert.deepEqual([e.score, e.rings, e.over], [100, 1, false]);
-    assert.equal(e.grid.filter(Boolean).length, 1);
+    assert.deepEqual([e.score, e.rings, e.over, e.charges], [100, 1, false, 2]);
     assert.equal(e.grid[cellIndex(2, 5, HEIGHT - 1)], T, 'блок над кольцом опустился');
 });
 
-test('заполнение ряда приподнимает мешающую фигуру', () => {
+test('заряды кончаются, копятся за кольца и не превышают запаса', () => {
+    const e = make(O);
+    assert.deepEqual([e.fillRow(), e.fillRow(), e.fillRow()], [true, true, false]);
+    assert.equal(e.charges, 0);
+    e.grid.fill(0);
+    for (let ring = 1; ring <= 5; ring++) {
+        fillRow(e, HEIGHT - 1);
+        e.clearRings();
+        assert.equal(e.charges, Math.min(MAX_CHARGES, ring));
+    }
+    const fight = battle();
+    fillRow(fight, HEIGHT - 1);
+    fight.clearRings();
+    assert.deepEqual([fight.charges, fight.fillRow()], [0, false], 'в битве заливки нет');
+});
+
+test('заливка приподнимает мешающую фигуру', () => {
     const e = make(O);
     e.piece.y = HEIGHT - 2;
     assert.equal(e.fillRow(), true);
-    assert.equal(e.piece.y, HEIGHT - 3);
+    assert.ok(e.piece.y < HEIGHT - 2);
     assert.equal(e.collides(e.piece.x, e.piece.y, 0, 0), false);
 });
 
-test('заполнение рядов само по себе не заканчивает партию', () => {
+test('заливка сама по себе не заканчивает партию', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+        const e = new Engine({ random: seeded(seed) });
+        const before = () => gridToString(e.grid);
+        let last;
+        do {
+            e.charges = 1;
+            last = before();
+        } while (e.fillRow());
+        assert.equal(e.over, false);
+        assert.equal(e.charges, 1, 'если места нет, заряд остаётся');
+        assert.equal(before(), last, 'и башня не меняется');
+        assert.equal(e.collides(e.piece.x, e.piece.y, 0, e.piece.rot), false);
+        assert.equal(e.grid.subarray(0, WIDTH).some(Boolean), false, 'верхний ряд пуст');
+    }
+});
+
+test('основание: три ряда случайных фигур с просветом на каждой грани', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+        const e = new Engine({ random: seeded(seed), foundation: true });
+        for (let side = 0; side < SIDES; side++) {
+            const row = y => [...e.grid.subarray(cellIndex(side, 0, y), cellIndex(side, 0, y) + WIDTH)];
+            const gap = row(HEIGHT - 1).indexOf(0);
+            for (let y = HEIGHT - 3; y < HEIGHT; y++) {
+                assert.deepEqual(row(y).flatMap((v, x) => (v ? [] : x)), [gap, gap + 1]);
+            }
+            for (let y = 0; y < HEIGHT; y++) assert.equal(row(y)[gap] + row(y)[gap + 1], 0, 'просвет открыт сверху');
+        }
+        assert.ok(isSolid(e));
+        assert.deepEqual([e.score, e.rings, e.over], [0, 0, false]);
+    }
+});
+
+test('ряд, законченный на одной грани, приносит 10 очков', () => {
+    const events = [];
+    const e = make(O, events);
+    fillRow(e, HEIGHT - 1, [0], [5, 6]);
+    fillRow(e, HEIGHT - 2, [0], [5, 6]);
+    e.hardDrop();
+    assert.equal(e.score, 20);
+    assert.deepEqual(events.filter(event => event.name === 'row'), [
+        { name: 'row', side: 0, rows: [HEIGHT - 2, HEIGHT - 1], points: 20 },
+    ]);
+    e.hardDrop();
+    assert.equal(e.score, 20, 'за готовые ряды второй раз не платят');
+});
+
+test('заряды сохраняются, а в партиях прежних версий они полные', () => {
     const e = make(O);
-    let filled = 0;
-    while (e.fillRow()) filled++;
-    assert.equal(e.over, false);
-    assert.equal(e.collides(e.piece.x, e.piece.y, 0, 0), false);
-    assert.equal(filled, HEIGHT - 2, 'два верхних ряда заняты фигурой');
+    e.fillRow();
+    const copy = make(T);
+    copy.load(JSON.parse(JSON.stringify(e.save())));
+    assert.equal(copy.charges, 1);
+    const { charges, ...old } = e.save();
+    copy.load(old);
+    assert.equal(copy.charges, charges + 1);
 });
 
 // ——— Битва ———

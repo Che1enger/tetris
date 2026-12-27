@@ -12,6 +12,15 @@ export const SIDES = 4;
 export const BATTLE_WIDTH = 8;
 
 const POINTS_PER_RING = 100;
+/** Классика: за ряд, который игрок сам выложил на одной грани. Первая награда приходит задолго до кольца. */
+const POINTS_PER_ROW = 10;
+/** Классика начинается с основания из случайных фигур: до первого кольца остаётся закрыть просветы. */
+const FOUNDATION_ROWS = 3;
+/** Заряды заливки в классике: сколько на старте и сколько помещается. Каждое кольцо даёт ещё один. */
+const START_CHARGES = 2;
+export const MAX_CHARGES = 3;
+/** Сколько раскладок случайных фигур пробуем, чтобы взять самую аккуратную. */
+const COVER_ATTEMPTS = 12;
 const START_INTERVAL = 1000;
 const MIN_INTERVAL = 100;
 /** Во сколько раз ускоряется падение за каждое собранное кольцо. */
@@ -23,7 +32,7 @@ const BATTLE_LEVEL_TIME = 20000;
 /** Серые ряды, с которых начинается битва, и сколько их поднимается за один раз. */
 const BATTLE_ROWS = 4;
 const MAX_RISE = 4;
-/** Ширина просвета в сером ряду на каждой грани. */
+/** Ширина просвета на каждой грани — в серых рядах и в основании. */
 const GAP = 2;
 /** Значение клетки в серых рядах. */
 export const GREY = 8;
@@ -66,13 +75,15 @@ export class Engine {
      * @param {object} [options]
      * @param {() => number} [options.random] источник случайности (0..1)
      * @param {(name: string, data?: object) => void} [options.onEvent]
-     *   move | rotate | turn | lock | fill | clear | spawn | over
+     *   move | rotate | turn | lock | row | fill | clear | spawn | over
      *   в битве ещё attack | incoming | rise
      * @param {boolean} [options.battle] правила битвы: кольца мешают сопернику
+     * @param {boolean} [options.foundation] начинать с готового основания
      */
-    constructor({ random = Math.random, onEvent = () => {}, battle = false } = {}) {
+    constructor({ random = Math.random, onEvent = () => {}, battle = false, foundation = false } = {}) {
         this.random = random;
         this.battle = battle;
+        this.foundation = foundation;
         this.width = battle ? BATTLE_WIDTH : WIDTH;
         this.emit = onEvent;
         this.reset();
@@ -83,8 +94,8 @@ export class Engine {
         this.score = 0;
         this.rings = 0;
         this.over = false;
-        /** Игрок заполнял ряды клавишей: такая партия не идёт в рекорды. */
-        this.assisted = false;
+        /** Сколько раз можно залить ряд. */
+        this.charges = this.battle ? 0 : START_CHARGES;
         this.clock = 0;
         /** Сколько времени идёт партия: от этого зависит скорость в битве. */
         this.elapsed = 0;
@@ -93,6 +104,7 @@ export class Engine {
         this.next = this.randomType();
         this.piece = { type: 0, rot: 0, x: 0, y: 0, side: 0 };
         if (this.battle) this.addGreyRows(BATTLE_ROWS);
+        if (this.foundation) this.layFoundation();
         this.spawn();
     }
 
@@ -114,8 +126,8 @@ export class Engine {
         return Math.max(MIN_INTERVAL, START_INTERVAL * SPEEDUP ** (this.speed - 1));
     }
 
-    collides(x, y, side, rot) {
-        const cells = PIECES[this.piece.type].rotations[rot];
+    collides(x, y, side, rot, type = this.piece.type) {
+        const cells = PIECES[type].rotations[rot];
         for (let i = 0; i < 8; i += 2) {
             const cx = x + cells[i];
             const cy = y + cells[i + 1];
@@ -212,12 +224,22 @@ export class Engine {
         }
         this.clock = 0;
         this.emit('lock', { distance, placed });
+        if (!this.battle) this.scoreRows(side, new Set([1, 3, 5, 7].map(i => y + cells[i])));
         // Свои кольца сдерживают атаку: серые ряды поднимаются, только если кольца не было.
         if (!this.clearRings() && this.pending && !this.rise()) return this.finish();
 
         const top = this.index(side, 0, 0);
         if (this.grid.subarray(top, top + this.width).some(Boolean)) this.finish();
         else this.spawn();
+    }
+
+    /** Очки за ряды, которые фигура закончила на своей грани. За замкнутое кольцо платит clearRings. */
+    scoreRows(side, touched) {
+        const rows = [...touched].filter(row => this.isRowFull(side, row) && !this.isRing(row));
+        if (!rows.length) return;
+        const points = rows.length * POINTS_PER_ROW;
+        this.score += points;
+        this.emit('row', { side, rows, points });
     }
 
     /** Соперник замкнул кольца: столько же рядов ждут своей очереди под нашей башней. */
@@ -253,36 +275,111 @@ export class Engine {
         return fits;
     }
 
+    /** Основание партии: ряды из случайных фигур с просветом на каждой грани. */
+    layFoundation() {
+        for (let side = 0; side < SIDES; side++) {
+            const gap = Math.floor(this.random() * (this.width - GAP + 1));
+            for (let row = HEIGHT - 1; row >= HEIGHT - FOUNDATION_ROWS; row--) this.coverRow(side, row, gap);
+        }
+    }
+
     /**
-     * Заполняет нижний незаконченный ряд на грани, где сейчас фигура. Если фигура
-     * мешает, она приподнимается. Верхний ряд не трогаем: это был бы проигрыш.
+     * Заливка: случайные фигуры закрывают нижний незаконченный ряд на грани, где
+     * сейчас фигура игрока. Тратит заряд. Если фигура мешает, она приподнимается.
+     * Верхний ряд не трогаем: это был бы проигрыш.
      */
     fillRow() {
-        if (this.over) return false;
-        const { side, type } = this.piece;
-        let y = HEIGHT - 1;
-        while (y > 0 && this.isRowFull(side, y)) y--;
-        if (y === 0) return false;
+        if (this.over || !this.charges) return false;
+        const { side } = this.piece;
+        let row = HEIGHT - 1;
+        while (row > 0 && this.isRowFull(side, row)) row--;
+        if (row === 0) return false;
 
-        const start = this.index(side, 0, y);
-        const before = this.grid.slice(start, start + this.width);
-        const placed = [];
-        for (let i = start; i < start + this.width; i++) {
-            if (this.grid[i]) continue;
-            this.grid[i] = type;
-            placed.push(i);
-        }
+        const before = this.grid.slice();
+        const pieces = this.coverRow(side, row);
         if (!this.raisePiece()) {
-            this.grid.set(before, start);
+            this.grid.set(before);
             return false;
         }
-        this.assisted = true;
+        this.charges--;
         this.clock = 0;
-        this.emit('fill', { placed });
+        this.emit('fill', { pieces });
         this.clearRings();
         // После сбора кольца ряды над ним опускаются и могут задеть фигуру.
         if (!this.raisePiece()) this.finish();
         return true;
+    }
+
+    /**
+     * Закрывает пустые клетки ряда случайными фигурами, будто их поставил игрок:
+     * верх получается неровным. Дыру, куда фигура не пролезает, закрывает одна клетка.
+     * @param {number} [gap] первая колонка просвета, который надо оставить
+     * @returns {number[][]} клетки каждой фигуры, слева направо
+     */
+    coverRow(side, row, gap = -GAP) {
+        const start = this.index(side, 0, 0);
+        const before = this.grid.slice(start, start + this.width * HEIGHT);
+        let best = null;
+        for (let attempt = 0; attempt < COVER_ATTEMPTS && best?.holes !== 0; attempt++) {
+            this.grid.set(before, start);
+            const pieces = [];
+            let holes = 0;
+            for (let x = 0; x < this.width; x++) {
+                if (this.grid[this.index(side, x, row)] || (x >= gap && x < gap + GAP)) continue;
+                const piece = this.pickCover(side, x, row, gap);
+                for (const cell of piece.cells) this.grid[cell] = piece.type;
+                pieces.push(piece.cells);
+                holes += piece.holes;
+            }
+            if (!best || holes < best.holes) best = { holes, pieces, side: this.grid.slice(start, start + before.length) };
+        }
+        this.grid.set(best.side, start);
+        return best.pieces;
+    }
+
+    /** Случайная фигура, которая закрывает клетку, не оставляет дыр и не торчит высоко. */
+    pickCover(side, x, row, gap) {
+        const options = [];
+        for (let type = 1; type <= PIECE_TYPES; type++) {
+            PIECES[type].rotations.forEach((shape, rot) => {
+                for (let i = 0; i < 8; i += 2) {
+                    const left = x - shape[i];
+                    const top = row - shape[i + 1];
+                    if (!this.canCover(shape, left, top, gap) || this.collides(left, top, side, rot, type)) continue;
+                    const cells = [0, 2, 4, 6].map(c => this.index(side, left + shape[c], top + shape[c + 1]));
+                    const peak = row - top - Math.min(shape[1], shape[3], shape[5], shape[7]);
+                    options.push({ type, cells, peak, holes: this.countHoles(cells, side, row) });
+                }
+            });
+        }
+        if (!options.length) return { type: this.randomType(), cells: [this.index(side, x, row)], holes: 1 };
+        const holes = Math.min(...options.map(option => option.holes));
+        const clean = options.filter(option => option.holes === holes);
+        // Лишний ряд высоты разрешаем: иначе в узкий просвет всегда падал бы один и тот же квадрат.
+        const peak = Math.min(...clean.map(option => option.peak)) + 1;
+        const low = clean.filter(option => option.peak <= peak);
+        // Сначала вид фигуры, потом её положение: иначе чаще выпадали бы те, у кого положений больше.
+        const pick = list => list[Math.floor(this.random() * list.length)];
+        const type = pick([...new Set(low.map(option => option.type))]);
+        return pick(low.filter(option => option.type === type));
+    }
+
+    /** Фигура не заходит в просвет и не достаёт до верхнего ряда. */
+    canCover(shape, left, top, gap) {
+        for (let i = 0; i < 8; i += 2) {
+            const x = left + shape[i];
+            if (top + shape[i + 1] < 1 || (x >= gap && x < gap + GAP)) return false;
+        }
+        return true;
+    }
+
+    /** Сколько пустых клеток фигура накроет сверху. Сам ряд не считаем: его закроют следующие фигуры. */
+    countHoles(cells, side, row) {
+        const floor = this.index(side, 0, row);
+        return cells.filter(cell => {
+            const below = cell + this.width;
+            return below < floor && !this.grid[below] && !cells.includes(below);
+        }).length;
     }
 
     /** Поднимает фигуру до первого свободного места. */
@@ -303,13 +400,14 @@ export class Engine {
         return true;
     }
 
+    isRing(y) {
+        for (let side = 0; side < SIDES; side++) if (!this.isRowFull(side, y)) return false;
+        return true;
+    }
+
     clearRings() {
         const rows = [];
-        for (let y = 0; y < HEIGHT; y++) {
-            let full = true;
-            for (let side = 0; full && side < SIDES; side++) full = this.isRowFull(side, y);
-            if (full) rows.push(y);
-        }
+        for (let y = 0; y < HEIGHT; y++) if (this.isRing(y)) rows.push(y);
         if (!rows.length) return 0;
 
         const before = this.grid.slice();
@@ -322,6 +420,7 @@ export class Engine {
             }
         }
         this.rings += rows.length;
+        if (!this.battle) this.charges = Math.min(MAX_CHARGES, this.charges + rows.length);
         const points = rows.length * POINTS_PER_RING;
         this.score += points;
         this.emit('clear', { rows, before, points });
@@ -363,8 +462,8 @@ export class Engine {
 
     /** Снимок партии — для продолжения после закрытия приложения. */
     save() {
-        const { score, rings, next, piece, assisted } = this;
-        return { grid: gridToString(this.grid), score, rings, next, piece: { ...piece }, assisted };
+        const { score, rings, next, piece, charges } = this;
+        return { grid: gridToString(this.grid), score, rings, next, piece: { ...piece }, charges };
     }
 
     load(state) {
@@ -375,7 +474,7 @@ export class Engine {
         this.rings = state.rings;
         this.next = state.next;
         this.piece = { ...state.piece };
-        this.assisted = Boolean(state.assisted);
+        this.charges = Math.min(MAX_CHARGES, state.charges ?? START_CHARGES);
         this.over = false;
         this.clock = 0;
         return true;

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BATTLE_WIDTH, HEIGHT, PIECES, WIDTH } from '../game/engine';
+import { BATTLE_WIDTH, HEIGHT, MAX_CHARGES, PIECES, WIDTH } from '../game/engine';
 import { createPalette } from '../game/palette';
 import { GameSession } from '../game/session';
 import { getTheme } from '../lib/theme';
@@ -15,11 +15,11 @@ import { prefersReducedMotion } from './hooks';
 import '../styles/game.css';
 
 /*
- * «Сбросить» нельзя отменить, поэтому эта кнопка стоит с краю и дальше всех от поворота.
- * Рядом с ней только «вниз»: промах между ними почти ничего не меняет.
+ * Кнопки стоят как стрелки на клавиатуре: сверху поворот, снизу «вниз». «Поставить» и
+ * заливку нельзя отменить, поэтому они отдельно, а от поворота их отделяет стрелка.
  */
-const CONTROLS = ['drop', 'down', 'left', 'right', 'rotate'];
-const EMPTY = { score: 0, rings: 0, speed: 1, next: 0, over: false, pending: 0, side: 0 };
+const PAD = ['left', 'rotate', 'down', 'right'];
+const EMPTY = { score: 0, rings: 0, speed: 1, next: 0, over: false, pending: 0, side: 0, charges: 0 };
 
 /** Середина фигуры в колонках кольца. */
 function centerOf({ type, rot, x, side }, width) {
@@ -32,7 +32,7 @@ function centerOf({ type, rot, x, side }, width) {
  * Через ref отдаёт партию (GameSession), которой управляют классика и битва.
  */
 const GameView = forwardRef((props, ref) => {
-    const { blockColor, saved, canFill, battle, onChange, onBoard, onAttack, onPause, opponent, children } = props;
+    const { blockColor, saved, battle, onChange, onBoard, onAttack, onPause, opponent, children } = props;
     const { t } = useTranslation();
     const canvasRef = useRef(null);
     const stripRef = useRef(null);
@@ -52,10 +52,11 @@ const GameView = forwardRef((props, ref) => {
             onBoard,
             onPause,
             onAttack,
+            onRow: ({ points }) => say(`+${points}`, '', 'small'),
             onClear: ({ rings, points }) => say(`+${points}`, rings > 1 ? t('game.ringsAtOnce', { count: rings }) : ''),
         };
     });
-    const initial = useRef({ blockColor, saved, canFill, battle });
+    const initial = useRef({ blockColor, saved, battle });
 
     useEffect(() => {
         let session;
@@ -76,6 +77,7 @@ const GameView = forwardRef((props, ref) => {
                     handlers.current.onBoard?.(engine, boardChanged);
                 },
                 onClear: clear => handlers.current.onClear(clear),
+                onRow: row => handlers.current.onRow(row),
                 onAttack: rows => handlers.current.onAttack?.(rows),
                 onPause: () => handlers.current.onPause?.(),
             });
@@ -141,16 +143,39 @@ const GameView = forwardRef((props, ref) => {
                     aside={t('game.speed', { speed: state.speed })}
                 />
                 <div className="controls">
-                    {CONTROLS.map(action => (
-                        <button
-                            key={action}
-                            className={`control control--${action}`}
-                            aria-label={t(`game.${action}`)}
-                            {...hold(action)}
-                        >
-                            <Icon name={action} />
+                    <div className="controls__pad">
+                        {PAD.map(action => (
+                            <button
+                                key={action}
+                                className={`control control--${action}`}
+                                aria-label={t(`game.${action}`)}
+                                {...hold(action)}
+                            >
+                                <Icon name={action} />
+                            </button>
+                        ))}
+                    </div>
+                    <div className="controls__place">
+                        {!battle && (
+                            <button
+                                className="control control--fill"
+                                aria-label={t('game.fillLeft', { count: state.charges })}
+                                disabled={!state.charges}
+                                {...hold('fill')}
+                            >
+                                <span>{t('game.fill')}</span>
+                                <span className="charges" aria-hidden="true">
+                                    {Array.from({ length: MAX_CHARGES }, (_, i) => (
+                                        <i key={i} className={i < state.charges ? 'is-full' : undefined} />
+                                    ))}
+                                </span>
+                            </button>
+                        )}
+                        <button className="control control--drop" {...hold('drop')}>
+                            <Icon name="drop" />
+                            <span>{t('game.drop')}</span>
                         </button>
-                    ))}
+                    </div>
                 </div>
             </div>
             {children}
