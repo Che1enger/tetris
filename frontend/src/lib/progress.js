@@ -24,5 +24,14 @@ export function setBlockColor(user, color) {
     else storage.remove(`blockColor_${owner(user)}`);
 }
 
+/** Стирает с устройства всё, что связано с удалённым аккаунтом. */
+export function forgetPlayer(user) {
+    for (const mode of ['classic', 'place']) {
+        storage.remove(key('best', mode, user));
+        storage.remove(key('game', mode, user));
+    }
+    storage.remove(`blockColor_${owner(user)}`);
+}
+
 export const getLastMode = () => MODES.find(mode => mode.id === storage.get('mode')) ?? MODES[0];
 export const setLastMode = id => storage.set('mode', id);

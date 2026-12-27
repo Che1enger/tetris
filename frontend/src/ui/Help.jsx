@@ -6,7 +6,7 @@ import { isTouch } from './hooks';
 const Help = ({ mode, onClose, action }) => {
     const { t } = useTranslation();
     return (
-        <Dialog title={t('help.title')}>
+        <Dialog title={t('help.title')} onBack={onClose}>
             <div className="help">
                 <ModeArt mode={mode} />
                 <div>

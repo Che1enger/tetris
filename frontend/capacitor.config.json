@@ -1,0 +1,16 @@
+{
+  "appId": "com.che1enger.tower",
+  "appName": "Tetris",
+  "webDir": "dist-app",
+  "backgroundColor": "#f0f1eb",
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 700,
+      "launchFadeOutDuration": 200,
+      "backgroundColor": "#fcba00"
+    }
+  }
+}

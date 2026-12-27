@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { isTouch } from './hooks';
+import { isTouch, useBackButton } from './hooks';
 
-/** Окно поверх игры: на телефоне выезжает снизу. С клавиатурой фокус сразу попадает на главную кнопку. */
-const Dialog = ({ title, onClose, children }) => {
+/**
+ * Окно поверх игры: на телефоне выезжает снизу. С клавиатурой фокус сразу попадает на поле или главную кнопку.
+ * onClose закрывает его по Esc и касанию мимо, onBack — кнопкой «назад» (по умолчанию то же, что onClose).
+ */
+const Dialog = ({ title, onClose, onBack = onClose, children }) => {
     const ref = useRef(null);
+    useBackButton(onBack, Boolean(onBack));
     useEffect(() => {
-        const target = isTouch() ? ref.current : ref.current.querySelector('.button--primary');
+        const target = isTouch() ? ref.current : ref.current.querySelector('input, .button--primary');
         target?.focus({ preventScroll: true });
     }, []);
     useEffect(() => {

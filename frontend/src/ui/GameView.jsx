@@ -14,7 +14,11 @@ import SideStrip from './SideStrip';
 import { prefersReducedMotion } from './hooks';
 import '../styles/game.css';
 
-const CONTROLS = ['left', 'right', 'down', 'drop', 'rotate'];
+/*
+ * «Сбросить» нельзя отменить, поэтому эта кнопка стоит с краю и дальше всех от поворота.
+ * Рядом с ней только «вниз»: промах между ними почти ничего не меняет.
+ */
+const CONTROLS = ['drop', 'down', 'left', 'right', 'rotate'];
 const EMPTY = { score: 0, rings: 0, speed: 1, next: 0, over: false, pending: 0, side: 0 };
 
 /** Середина фигуры в колонках кольца. */

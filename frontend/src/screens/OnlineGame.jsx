@@ -6,6 +6,7 @@ import { BATTLE_WIDTH, HEIGHT, gridFromString } from '../game/engine';
 import { feedback } from '../game/feedback';
 import { createPalette } from '../game/palette';
 import { useAuth } from '../lib/auth';
+import { wakeBattleServer } from '../lib/battleServer';
 import { SOCKET_URL } from '../lib/config';
 import { getBlockColor } from '../lib/progress';
 import { storage } from '../lib/storage';
@@ -13,19 +14,32 @@ import Dialog from '../ui/Dialog';
 import GameView from '../ui/GameView';
 import ModeArt from '../ui/ModeArt';
 import SideStrip from '../ui/SideStrip';
+import { useBackButton } from '../ui/hooks';
 
 /** Чаще слать положение фигуры нет смысла: соперник видит её на маленькой карте. */
 const SEND_EVERY = 80;
 
-const Searching = ({ onCancel }) => {
+/** Если сервер битв не ответил за это время, значит, он спал и просыпается. */
+const WAKE_NOTICE = 3000;
+
+const Searching = ({ connected, onCancel }) => {
     const { t } = useTranslation();
+    const [slow, setSlow] = useState(false);
+    useEffect(() => {
+        if (connected) return undefined;
+        const timer = setTimeout(() => setSlow(true), WAKE_NOTICE);
+        return () => clearTimeout(timer);
+    }, [connected]);
+    const waking = slow && !connected;
     return (
         <main className="screen screen--center">
             <div className="searching">
                 <ModeArt mode="battle" />
             </div>
-            <h1 className="screen__title">{t('online.searching')}</h1>
-            <p className="screen__text">{t('online.searchingHint')}</p>
+            <div className="searching__status" role="status">
+                <h1 className="screen__title">{t(waking ? 'online.waking' : 'online.searching')}</h1>
+                <p className="screen__text">{t(waking ? 'online.wakingHint' : 'online.searchingHint')}</p>
+            </div>
             <ul className="rules">
                 <li>{t('help.battle.rule1')}</li>
                 <li>{t('help.battle.rule2')}</li>
@@ -119,6 +133,9 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
         if (result) session.current?.pause();
     }, [result]);
 
+    const toggleMenu = () => setMenuOpen(open => !open);
+    useBackButton(toggleMenu, !result && !menuOpen);
+
     const opponent = (
         <section className={`opponent${hit ? ' opponent--hit' : ''}`}>
             <p className="opponent__name">
@@ -146,10 +163,10 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
             onChange={handleChange}
             onBoard={handleBoard}
             onAttack={handleAttack}
-            onPause={() => setMenuOpen(open => !open)}
+            onPause={toggleMenu}
         >
             {result ? (
-                <Dialog title={t(result.won ? 'online.won' : 'online.lost')}>
+                <Dialog title={t(result.won ? 'online.won' : 'online.lost')} onBack={onLeave}>
                     <p className="dialog__text">
                         {t(result.forfeit ? 'online.forfeit' : result.won ? 'online.wonHint' : 'online.lostHint', {
                             name: match.opponent,
@@ -174,7 +191,7 @@ const Match = ({ socket, match, lastState, blockColor, result, onNext, onLeave }
                 </Dialog>
             ) : (
                 menuOpen && (
-                    <Dialog title={t('online.leaveTitle')}>
+                    <Dialog title={t('online.leaveTitle')} onBack={toggleMenu}>
                         <p className="dialog__text">{t('online.leaveHint')}</p>
                         <button className="button button--primary" onClick={() => setMenuOpen(false)}>
                             {t('online.keepPlaying')}
@@ -195,6 +212,7 @@ const OnlineGame = () => {
     const navigate = useNavigate();
     const [attempt, setAttempt] = useState(0);
     const [connection, setConnection] = useState(null);
+    const [connected, setConnected] = useState(false);
     const [match, setMatch] = useState(null);
     const [result, setResult] = useState(null);
     const [failure, setFailure] = useState(null); // failed | expired
@@ -204,19 +222,29 @@ const OnlineGame = () => {
     useEffect(() => {
         const socket = io(SOCKET_URL || window.location.origin, {
             auth: { token: storage.get('token') },
+            autoConnect: false,
             reconnection: false,
             // Сначала WebSocket: запросы polling на Vercel могут попасть на разные экземпляры сервера
             transports: ['websocket', 'polling'],
             tryAllTransports: true,
         });
         setConnection(socket);
+        setConnected(false);
         setMatch(null);
         setResult(null);
         setFailure(null);
         lastState.current = null;
 
         let settled = false;
-        socket.on('connect', () => socket.emit('find-opponent'));
+        let left = false;
+        wakeBattleServer().then(
+            () => !left && socket.connect(),
+            () => !left && setFailure('failed'),
+        );
+        socket.on('connect', () => {
+            setConnected(true);
+            socket.emit('find-opponent');
+        });
         socket.on('connect_error', error => setFailure(error.message === 'unauthorized' ? 'expired' : 'failed'));
         socket.on('opponent-found', data => setMatch({ gameId: data.gameId, opponent: data.opponent.username }));
         socket.on('opponent-game-state', data => {
@@ -235,7 +263,10 @@ const OnlineGame = () => {
         socket.on('disconnect', reason => {
             if (!settled && reason !== 'io client disconnect') setFailure('failed');
         });
-        return () => socket.disconnect();
+        return () => {
+            left = true;
+            socket.disconnect();
+        };
     }, [attempt, userId]);
 
     const toMenu = () => navigate('/');
@@ -266,7 +297,7 @@ const OnlineGame = () => {
             </main>
         );
     }
-    if (!match) return <Searching onCancel={toMenu} />;
+    if (!match) return <Searching connected={connected} onCancel={toMenu} />;
     return (
         <Match
             key={match.gameId}

@@ -1,4 +1,5 @@
 /** Звук и вибрация. Звуки синтезируются на лету, поэтому файлов нет. */
+import { haptic, isNative } from '../lib/native.js';
 import { storage } from '../lib/storage.js';
 
 let context = null;
@@ -42,10 +43,7 @@ const SOUNDS = {
     over: () => [392, 330, 262, 196].forEach((f, i) => tone(f, { at: i * 0.16, length: 0.36, volume: 0.08 })),
 };
 
-/*
- * navigator.vibrate работает в Android. В iOS вибрация из WebView недоступна:
- * в приложении на Capacitor замените тело vibrate() на вызов @capacitor/haptics.
- */
+/** На сайте — длительности для navigator.vibrate, в приложении — системные отклики (HAPTICS). */
 const VIBRATIONS = {
     rotate: 8,
     turn: 14,
@@ -58,13 +56,27 @@ const VIBRATIONS = {
     clear: [30, 40, 60],
     over: [60, 60, 120],
 };
-function vibrate(pattern) {
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(pattern);
+const HAPTICS = {
+    rotate: 'LIGHT',
+    turn: 'MEDIUM',
+    lock: 'LIGHT',
+    fill: 'MEDIUM',
+    grab: 'LIGHT',
+    place: 'MEDIUM',
+    refuse: 'WARNING',
+    rise: 'HEAVY',
+    clear: 'SUCCESS',
+    over: 'ERROR',
+};
+function vibrate(name) {
+    if (!VIBRATIONS[name]) return;
+    if (isNative) haptic(HAPTICS[name]);
+    else if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(VIBRATIONS[name]);
 }
 
 export function feedback(name) {
     if (muted) return;
-    if (VIBRATIONS[name]) vibrate(VIBRATIONS[name]);
+    vibrate(name);
     try {
         // Браузеры разрешают звук только после первого касания.
         if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;

@@ -1,7 +1,8 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import Menu from './screens/Menu';
+import { useBackButton } from './ui/hooks';
 
 // Меню открывается сразу, остальное подгружается отдельными файлами.
 const SoloGame = lazy(() => import('./screens/SoloGame'));
@@ -19,9 +20,18 @@ const SignedIn = ({ children }) => {
     return user ? children : <Navigate to={`/login?next=${pathname}`} replace />;
 };
 
+/** «Назад» с любого экрана ведёт в меню, а из меню сворачивает приложение. */
+const BackToMenu = () => {
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    useBackButton(() => navigate('/'), pathname !== '/');
+    return null;
+};
+
 const App = () => (
     <AuthProvider>
         <BrowserRouter>
+            <BackToMenu />
             <Suspense fallback={null}>
                 <Routes>
                     <Route path="/" element={<Menu />} />

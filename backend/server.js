@@ -374,6 +374,27 @@ app.post('/api/profile/color', authenticateToken, async (req, res) => {
     }
 });
 
+// Удаление аккаунта самим игроком: этого требуют App Store и Google Play
+app.post('/api/profile/delete', authenticateToken, async (req, res) => {
+    try {
+        const user = await User.findById(req.user.userId);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        const isMatch = await bcrypt.compare(String(req.body.password ?? ''), user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: 'Invalid password', code: 'auth.invalidPassword' });
+        }
+
+        // Битвы остаются в истории соперников, но уже без имени удалённого игрока
+        await Game.deleteMany({ player1: user._id, isMultiplayer: { $ne: true } });
+        await user.deleteOne();
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Error deleting account:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
 // Increment games played
 app.post('/api/games/increment', authenticateToken, async (req, res) => {
     try {
@@ -408,14 +429,15 @@ app.get('/api/matches/history', authenticateToken, async (req, res) => {
 
         // Форматируем результаты для фронтенда
         const matches = games.map(game => {
-            const isPlayer1 = game.player1._id.toString() === req.user.userId;
+            // У удалённых игроков вместо документа приходит null
+            const isPlayer1 = game.player1?._id.toString() === req.user.userId;
             
             if (game.isMultiplayer) {
                 const opponent = isPlayer1 ? game.player2 : game.player1;
                 const result = game.winner && game.winner._id.toString() === req.user.userId ? 'WIN' : 'LOSS';
                 return {
                     date: game.date,
-                    opponentName: opponent.username,
+                    opponentName: opponent?.username ?? null,
                     result: result,
                     score: game.score,
                     isMultiplayer: true

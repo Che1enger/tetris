@@ -1,0 +1,21 @@
+# Сервер битв на Render. Соперники должны попасть на одну и ту же копию сервера, а Vercel запускает их несколько.
+# Сайт, вход и рекорды остаются на Vercel. Как развернуть — в README.md, раздел «Сервер битв на Render».
+services:
+  - type: web
+    name: tetris-battle
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /test
+    envVars:
+      # Те же значения, что в настройках проекта на Vercel. Render спросит их при создании.
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      # Сайты, которым можно подключаться к битвам. Приложения для iOS и Android разрешены в server.js.
+      - key: ALLOWED_ORIGINS
+        value: https://tetris-two-rouge.vercel.app,https://tetris-git-claude-cool-fermat-vb2bgb-ivan-synenkos-projects.vercel.app

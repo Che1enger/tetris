@@ -1,7 +1,8 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { wakeBattleServer } from '../lib/battleServer';
 import { MODES } from '../lib/modes';
 import { clearSavedGame, getBest, getBlockColor, getLastMode, getSavedGame, setLastMode } from '../lib/progress';
 import { storage } from '../lib/storage';
@@ -25,6 +26,12 @@ const Menu = () => {
     const best = id === 'battle' ? 0 : getBest(user, id);
     const target = id === 'battle' && !user ? `/login?next=${path}` : path;
     const action = id === 'battle' ? (user ? 'menu.findOpponent' : 'menu.signInToBattle') : saved ? 'menu.continue' : 'menu.play';
+
+    // Будим сервер битв заранее, чтобы игрок меньше ждал.
+    const battleAhead = id === 'battle' && Boolean(user);
+    useEffect(() => {
+        if (battleAhead) wakeBattleServer().catch(() => {});
+    }, [battleAhead]);
 
     const choose = next => {
         setMode(next);

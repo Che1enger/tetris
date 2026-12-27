@@ -97,7 +97,9 @@
     "signIn": "Sign in",
     "wonHint": "{{name}}’s tower filled up first.",
     "lostHint": "Your tower filled up before {{name}}’s.",
-    "leaveTitle": "Leave the battle?"
+    "leaveTitle": "Leave the battle?",
+    "waking": "Waking up the battle server",
+    "wakingHint": "It sleeps while nobody plays. This can take up to a minute."
   },
   "auth": {
     "login": "Sign in",
@@ -149,7 +151,14 @@
       "auto": "System",
       "light": "Light",
       "dark": "Dark"
-    }
+    },
+    "delete": "Delete account",
+    "deleteTitle": "Delete account?",
+    "deleteHint": "Your scores, wins and game history will be erased. This can’t be undone.",
+    "deleteForever": "Delete account",
+    "keepAccount": "Keep account",
+    "wrongPassword": "Wrong password. Try again.",
+    "deletedPlayer": "Deleted player"
   },
   "modes": {
     "classic": {
