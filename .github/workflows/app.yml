@@ -81,8 +81,8 @@ jobs:
           -project ios/App/App.xcodeproj -scheme App -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO
-      - name: Запустить в симуляторе
-        timeout-minutes: 12
+      - name: Запустить в симуляторе # первая загрузка iOS занимает до 8 минут
+        timeout-minutes: 25
         run: bash scripts/smoke-ios.sh build-ios/Build/Products/Debug-iphonesimulator/App.app screenshots
       - uses: actions/upload-artifact@v6
         if: always()
