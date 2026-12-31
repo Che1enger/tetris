@@ -10,9 +10,9 @@
 
 Ссылки для анкет:
 
-- политика конфиденциальности — `https://tetris-two-rouge.vercel.app/privacy.html`
-- помощь — `https://tetris-two-rouge.vercel.app/support.html`
-- удаление аккаунта — `https://tetris-two-rouge.vercel.app/delete-account.html`
+- политика конфиденциальности — `https://towerloop.vercel.app/privacy.html`
+- помощь — `https://towerloop.vercel.app/support.html`
+- удаление аккаунта — `https://towerloop.vercel.app/delete-account.html`
 
 ## До первой публикации
 

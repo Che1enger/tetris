@@ -18,4 +18,4 @@ services:
         sync: false
       # Сайты, которым можно подключаться к битвам. Приложения для iOS и Android разрешены в server.js.
       - key: ALLOWED_ORIGINS
-        value: https://tetris-two-rouge.vercel.app,https://tetris-git-claude-cool-fermat-vb2bgb-ivan-synenkos-projects.vercel.app
+        value: https://towerloop.vercel.app,https://tetris-two-rouge.vercel.app,https://tetris-git-claude-cool-fermat-vb2bgb-ivan-synenkos-projects.vercel.app
